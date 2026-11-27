@@ -1,0 +1,23 @@
+"""Application settings, read from environment variables or the .env file."""
+from functools import lru_cache
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    app_name: str = "AI Deployment Copilot"
+    log_level: str = "INFO"
+
+    db_host: str = "localhost"
+    db_port: int = 5432
+    db_name: str = "ai_deploy"
+    db_user: str = "ai_deploy_app"
+    db_password: SecretStr = SecretStr("")  # SecretStr hides it in logs
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
