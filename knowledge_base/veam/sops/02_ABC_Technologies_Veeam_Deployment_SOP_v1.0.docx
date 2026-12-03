@@ -1,0 +1,223 @@
+# STANDARD OPERATING PROCEDURE (SOP)
+## Veeam Backup & Replication Version 13 – VMware Deployment
+
+**Document ID:** ABC-SOP-VBR-001  
+**Version:** 1.0  
+**Related SOW:** ABC-SOW-VBR-001 v1.1  
+**Environment:** VMware vSphere  
+**Status:** Fictional training draft
+
+## 1. Purpose
+
+This SOP explains the sequence an infrastructure engineer follows when deploying Veeam Backup & Replication in a VMware environment.
+
+It provides a controlled workflow for installation, configuration, validation and handover.
+
+## 2. Roles and Responsibilities
+
+| Role | Responsibility |
+|---|---|
+| Project Manager | Project scope, approvals and coordination |
+| VMware Administrator | VMware infrastructure and permissions |
+| Network Engineer | Firewall and connectivity |
+| Backup Engineer | Veeam installation and configuration |
+| Application Owner | Application validation and restore approval |
+
+## 3. Safety Requirements
+
+- Obtain change approval before production modifications.
+- Never store passwords in deployment documents.
+- Use approved credentials and least-privilege access.
+- Verify ports before firewall changes.
+- Review generated scripts before execution.
+- Perform restore tests using approved targets.
+- Stop if prerequisites or compatibility are unclear.
+
+## 4. Deployment Procedure
+
+### Step 1: Review Customer SOW
+
+**Purpose:** Understand the deployment requirement.
+
+Activities:
+- Review customer requirements.
+- Confirm VMware platform.
+- Identify the 10 VMs.
+- Confirm daily backup requirement.
+- Confirm 14-day retention.
+- Identify missing information.
+
+Expected result: Approved deployment scope.
+
+### Step 2: Infrastructure Discovery
+
+Collect:
+- vCenter version.
+- ESXi version.
+- ESXi host inventory.
+- VM names.
+- VM operating systems.
+- VM used storage.
+- Backup server specifications.
+- Repository information.
+
+Expected result: Infrastructure inventory.
+
+### Step 3: Prerequisite Validation
+
+Check:
+- Supported operating system.
+- Hardware resources.
+- Storage capacity.
+- DNS resolution.
+- Network connectivity.
+- Required firewall ports.
+- VMware permissions.
+- Veeam licensing.
+
+Expected result: Prerequisite validation report.
+
+### Step 4: Prepare Backup Server
+
+- Confirm supported operating system.
+- Verify CPU, RAM and disk requirements.
+- Confirm hostname and network configuration.
+- Confirm approved database and service-account plan.
+- Apply company security baseline.
+
+Expected result: Backup server ready.
+
+### Step 5: Install Veeam
+
+- Obtain authorized installation media.
+- Verify release and build.
+- Execute installation using approved settings.
+- Configure database and supporting components.
+- Verify required services.
+- Record installed version and build.
+
+Expected result: Veeam installed successfully.
+
+### Step 6: Add VMware Infrastructure
+
+- Add vCenter or approved ESXi endpoint.
+- Provide credentials securely.
+- Validate permissions.
+- Discover VMware infrastructure.
+- Verify VM visibility.
+
+Expected result: VMware infrastructure connected.
+
+### Step 7: Configure VMware Backup Proxy
+
+- Decide whether to use an existing proxy or deploy a separate proxy.
+- Assess transport mode.
+- Validate datastore connectivity.
+- Assess CPU, RAM and concurrent tasks.
+- Verify proxy health.
+
+Expected result: Operational VMware backup proxy.
+
+### Step 8: Configure Backup Repository
+
+- Select approved repository type.
+- Verify storage capacity.
+- Verify filesystem and accessibility.
+- Assess security and immutability requirements.
+- Add repository to Veeam.
+- Verify free capacity.
+
+Expected result: Operational backup repository.
+
+### Step 9: Configure Backup Jobs
+
+- Confirm the 10-VM inventory.
+- Create backup job(s).
+- Configure daily schedule.
+- Configure the approved 14-day retention policy.
+- Configure application-aware processing where required.
+- Review job settings before enabling.
+
+Expected result: Approved backup jobs configured.
+
+### Step 10: Execute Initial Backup
+
+- Run the backup job during the approved window.
+- Monitor session progress.
+- Review warnings and errors.
+- Verify backup completion.
+- Confirm restore-point availability.
+
+Expected result: Successful backup or documented exceptions.
+
+### Step 11: Perform Restore Test
+
+- Obtain approval.
+- Select test VM or data.
+- Select approved restore target.
+- Perform restore.
+- Verify recovered data with workload owner.
+- Record evidence.
+
+Expected result: Restore test completed.
+
+### Step 12: Handover
+
+- Complete UAT.
+- Prepare configuration summary.
+- Document unresolved issues.
+- Provide backup job details.
+- Provide operational handover.
+- Obtain approval.
+
+Expected result: Deployment handed over.
+
+## 5. Troubleshooting Guide
+
+| Problem | Initial investigation |
+|---|---|
+| vCenter connection failure | DNS, route, firewall, credentials and permissions |
+| Proxy unavailable | Service status, supported OS and network |
+| Repository unavailable | Storage, permissions, path and connectivity |
+| Backup failure | Job logs, VM accessibility and component health |
+| Slow backup | Proxy capacity, storage I/O and network throughput |
+| Restore failure | Restore-point availability and target permissions |
+
+Escalate persistent failures, suspected data loss and production-impacting issues.
+
+## 6. Evidence to Maintain
+
+- Approved SOW.
+- Infrastructure inventory.
+- Prerequisite report.
+- Installation version/build.
+- VMware connection details, excluding secrets.
+- Proxy configuration.
+- Repository configuration.
+- Backup job summary.
+- Backup session results.
+- Restore test results.
+- UAT sign-off.
+- Handover report.
+
+## 7. Stop Conditions
+
+Stop the deployment if:
+- Compatibility is not verified.
+- Required approvals are missing.
+- Storage capacity is insufficient.
+- Network access is not approved.
+- Required credentials are unavailable.
+- The activity may impact production without an approved change.
+
+## 8. Approval
+
+Senior Backup Engineer: TBD
+
+Project Manager: TBD
+
+Network/Security Reviewer: TBD
+
+**Important:** This SOP is a fictional training workflow. It must be reviewed and approved by a qualified engineer before being treated as an operational procedure.
+
+**End of SOP**

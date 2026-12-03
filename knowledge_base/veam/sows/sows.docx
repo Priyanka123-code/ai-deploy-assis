@@ -1,0 +1,327 @@
+# STATEMENT OF WORK (SOW)
+## Veeam Backup & Replication Deployment
+
+**Document ID:** ABC-SOW-VBR-001  
+**Version:** 1.1  
+**Status:** Training Draft – Revised  
+**Customer:** ABC Technologies Pvt. Ltd.  
+**Service Provider:** Infrastructure Deployment Team  
+**Product:** Veeam Backup & Replication  
+**Target Version:** Version 13  
+**Deployment Type:** On-premises deployment  
+**Virtualization Platform:** VMware vSphere
+
+> Fictional training document. All infrastructure details are illustrative and must be validated before any real deployment.
+
+## 1. Project Overview
+
+ABC Technologies Pvt. Ltd. requires a centralized backup and recovery solution to protect its virtual infrastructure and business-critical workloads.
+
+The objective is to deploy and configure Veeam Backup & Replication Version 13 in the customer's on-premises VMware vSphere environment.
+
+The solution will provide centralized backup management, scheduled backup operations, backup repository management and restoration capabilities.
+
+The deployment team will install and configure the required Veeam components, configure backup jobs, validate the environment and perform acceptance testing.
+
+## 2. Project Objectives
+
+1. Deploy Veeam Backup & Replication Version 13.
+2. Integrate the solution with VMware vSphere.
+3. Configure the required backup infrastructure components.
+4. Protect 10 virtual machines.
+5. Configure a 14-day backup retention policy.
+6. Configure and execute backup jobs.
+7. Perform backup and restore testing.
+8. Validate the deployment against agreed requirements.
+9. Prepare deployment and UAT documentation.
+
+## 3. Existing Infrastructure Overview
+
+| Component | Requirement |
+|---|---|
+| Deployment environment | On-premises |
+| Virtualization platform | VMware vSphere |
+| Protected workloads | 10 virtual machines |
+| Windows workloads | 6 VMs (training assumption) |
+| Linux workloads | 4 VMs (training assumption) |
+| Backup management server | 1 Windows Server |
+| Backup proxy | To be assessed |
+| Backup repository | 1 dedicated storage location |
+| Backup software | Veeam Backup & Replication V13 |
+| Retention policy | 14 days |
+| Network | Internal enterprise network |
+
+The exact VMware version, ESXi host configuration, vCenter details, Windows Server version, server specifications and storage capacity must be collected and validated before deployment.
+
+## 4. Proposed Solution Architecture
+
+### 4.1 Backup Server
+
+A dedicated Windows Server will host Veeam Backup & Replication management services.
+
+Responsibilities:
+- Manage backup infrastructure.
+- Configure backup jobs.
+- Manage backup repositories.
+- Monitor backup operations.
+- Manage restore operations.
+
+### 4.2 VMware vSphere Integration
+
+The Veeam environment will connect to the VMware vSphere infrastructure.
+
+The deployment team will:
+- Identify the vCenter Server or required ESXi hosts.
+- Verify connectivity and authentication.
+- Validate the required permissions.
+- Discover the virtual machines.
+- Confirm the 10 workloads included in the protection scope.
+
+### 4.3 Backup Proxy
+
+The backup proxy will process backup data between the VMware environment and backup repository.
+
+Responsibilities:
+- Retrieve virtual machine data.
+- Process backup traffic.
+- Transfer data to the backup repository.
+
+The proxy's deployment method, sizing and transport mode will be selected after reviewing the VMware infrastructure.
+
+### 4.4 Backup Repository
+
+A dedicated storage location will store the backup files.
+
+Responsibilities:
+- Store backup data.
+- Maintain backup chains.
+- Support restore operations.
+- Provide sufficient capacity for the agreed retention policy.
+
+Repository type, usable capacity, filesystem, performance and security configuration must be confirmed during infrastructure assessment.
+
+### 4.5 Protected Workloads
+
+The solution will protect 10 virtual machines.
+
+The final VM inventory must identify:
+- VM name.
+- Operating system.
+- Allocated and used storage.
+- Business criticality.
+- Backup priority.
+- Recovery requirements.
+
+## 5. Scope of Work
+
+### 5.1 Pre-deployment Assessment
+
+- Review customer infrastructure information.
+- Identify VMware vCenter and ESXi infrastructure.
+- Verify backup server readiness.
+- Review operating system requirements.
+- Verify network connectivity and DNS.
+- Review required firewall ports.
+- Review repository storage capacity.
+- Check software and hardware compatibility.
+- Identify deployment dependencies.
+- Confirm the 10 protected virtual machines.
+
+### 5.2 Veeam Installation
+
+- Prepare the designated Windows backup server.
+- Verify installation prerequisites.
+- Install Veeam Backup & Replication V13.
+- Configure required database and supporting components as applicable.
+- Verify required services.
+- Validate management console access.
+
+### 5.3 Infrastructure Configuration
+
+- Add VMware vSphere infrastructure.
+- Validate vCenter connectivity and permissions.
+- Configure the required backup proxy.
+- Configure the backup repository.
+- Verify communication between components.
+- Confirm infrastructure readiness.
+
+### 5.4 Backup Job Configuration
+
+- Create backup jobs for the agreed 10 VMs.
+- Configure daily backup scheduling.
+- Configure 14-day retention.
+- Configure the appropriate backup processing options.
+- Execute initial backup jobs.
+- Review backup job results.
+
+The backup method and retention implementation will be finalized according to the applicable Veeam configuration options and approved requirements.
+
+### 5.5 Backup and Restore Validation
+
+- Verify successful backup execution.
+- Review backup job logs.
+- Verify backup data availability.
+- Perform an agreed test restore.
+- Verify restored workload accessibility.
+- Document the test results.
+
+## 6. Prerequisites and Dependencies
+
+| Category | Requirement |
+|---|---|
+| Backup server | Designated Windows Server |
+| Virtualization | Operational VMware vSphere environment |
+| VMware access | Authorized vCenter/ESXi credentials |
+| Permissions | Required VMware permissions |
+| Repository | Dedicated storage with sufficient usable capacity |
+| Network | Connectivity between required components |
+| DNS | Required hostname resolution |
+| Firewall | Required ports permitted |
+| Accounts | Administrative and service permissions |
+| Software | Approved Veeam installation media |
+| Licensing | Appropriate Veeam licensing |
+| Compatibility | Supported hardware and software versions |
+
+All prerequisites must be checked against the applicable Veeam Version 13 documentation and compatibility information.
+
+## 7. Customer Responsibilities
+
+1. Provide the required infrastructure.
+2. Provide authorized administrative access.
+3. Provide VMware vSphere access.
+4. Provide network and firewall approvals.
+5. Provide required software licensing.
+6. Confirm the 10-VM inventory.
+7. Confirm backup and recovery requirements.
+8. Provide sufficient storage capacity.
+9. Participate in UAT.
+10. Review and approve deliverables.
+
+## 8. Service Provider Responsibilities
+
+1. Review deployment requirements.
+2. Perform prerequisite validation.
+3. Install Veeam components.
+4. Integrate VMware vSphere.
+5. Configure backup infrastructure.
+6. Configure backup jobs and retention.
+7. Perform backup and restore validation.
+8. Document deployment activities.
+9. Report deployment issues.
+10. Prepare UAT and handover documentation.
+
+## 9. Backup Policy Requirements
+
+The following are agreed training assumptions.
+
+| Parameter | Requirement |
+|---|---|
+| Protected workloads | 10 virtual machines |
+| Backup frequency | Daily |
+| Backup type | Image-level VM backup |
+| Retention period | 14 days |
+| Backup window | 10:00 PM – 6:00 AM |
+| Initial backup | Full backup |
+| Subsequent backups | As configured in the approved backup policy |
+| Restore testing | At least one agreed test restore |
+
+The storage requirement cannot be finalized from the VM count and retention period alone. It requires actual used data, daily change rate, backup method, compression and other configuration details.
+
+RPO and RTO targets must also be confirmed separately.
+
+## 10. Network and Connectivity Requirements
+
+Communication will be assessed between:
+
+- Backup server and VMware vCenter.
+- Backup server and ESXi hosts as required.
+- Backup proxy and VMware infrastructure.
+- Backup proxy and repository.
+- Management console and backup server.
+
+Required ports, protocols, directions and firewall rules will be verified against Veeam documentation.
+
+Firewall changes require customer network/security approval.
+
+## 11. Project Deliverables
+
+1. Infrastructure prerequisite assessment.
+2. Veeam installation and configuration.
+3. VMware vSphere integration.
+4. Configured backup infrastructure.
+5. Configured backup jobs for 10 VMs.
+6. Backup validation report.
+7. Restore testing report.
+8. UAT checklist and results.
+9. Deployment completion report.
+10. Knowledge transfer and handover documentation.
+
+## 12. Acceptance Criteria
+
+The deployment will be considered successful when:
+
+1. Veeam Backup & Replication is installed.
+2. The management console is accessible.
+3. VMware vSphere integration is operational.
+4. The required infrastructure components are configured.
+5. The agreed 10 VMs are included in the backup scope.
+6. The backup repository is accessible.
+7. Backup jobs execute successfully.
+8. The 14-day retention policy is configured.
+9. Backup data is available in the repository.
+10. The agreed restore test completes successfully.
+11. UAT results are documented.
+12. Customer approval is obtained.
+
+Failed tests must be recorded and reviewed before project closure.
+
+## 13. Out of Scope
+
+- Procurement of hardware.
+- Procurement of software licenses.
+- Major network redesign.
+- VMware infrastructure deployment.
+- Operating system upgrades.
+- Application-level backup configuration beyond agreed scope.
+- Disaster recovery site implementation.
+- Automated remediation of infrastructure issues.
+- Unapproved production changes.
+- Ongoing managed backup operations after handover.
+
+## 14. Risks and Assumptions
+
+| Risk | Potential impact | Mitigation |
+|---|---|---|
+| Insufficient repository capacity | Backup failures | Perform storage sizing |
+| Firewall restrictions | Component communication failure | Validate ports |
+| Unsupported VMware version | Integration failure | Verify compatibility |
+| Incorrect permissions | Infrastructure discovery failure | Validate access |
+| Network instability | Backup job failures | Perform connectivity checks |
+| Backup window limitations | Incomplete backup jobs | Assess workload and processing capacity |
+
+### Assumptions
+
+- VMware vSphere is operational.
+- The 10 VMs are available for protection.
+- Required server and storage resources are available.
+- Required permissions will be provided.
+- Software licensing is available.
+- The 14-day retention policy is approved for this training scenario.
+
+## 15. Project Completion and Handover
+
+Upon completion, the deployment team will verify the agreed activities, complete UAT documentation, record unresolved issues, provide deployment documentation, conduct knowledge transfer and obtain customer acceptance.
+
+## 16. Approval
+
+| Role | Name | Signature | Date |
+|---|---|---|---|
+| Customer Representative | TBD | TBD | TBD |
+| Project Manager | TBD | TBD | TBD |
+| Deployment Engineer | TBD | TBD | TBD |
+
+---
+
+**Document Classification:** Fictional Training Document  
+**Version:** 1.1  
+**End of Document**

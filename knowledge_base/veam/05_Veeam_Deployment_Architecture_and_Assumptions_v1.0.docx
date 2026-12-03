@@ -1,0 +1,31 @@
+Proposed logical architecture
+VMware vSphere
+
+vCenter / ESXi / 10 VMs
+
+Veeam Backup Proxy
+
+Retrieves and processes backup data
+
+Backup Repository
+
+Stores backup files and restore points
+
+
+Veeam Backup Server
+
+Manages infrastructure, jobs and restore operations
+
+
+
+
+Area	Information still required
+VMware	vCenter and ESXi versions
+Backup server	OS, CPU, RAM, disk
+Proxy	Placement, transport mode, concurrency
+Repository	Type, capacity, filesystem
+Workloads	Actual used data per VM
+Retention	14 days or 14 restore points
+Recovery	RPO and RTO
+Network	Approved communication paths
+Security	Permissions and encryption requirements
