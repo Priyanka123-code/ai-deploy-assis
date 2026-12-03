@@ -10,6 +10,8 @@ class Settings(BaseSettings):
 
     app_name: str = "AI Deployment Copilot"
     log_level: str = "INFO"
+    storage_dir: str = "storage"
+    max_upload_mb: int = 20
 
     db_host: str = "localhost"
     db_port: int = 5432

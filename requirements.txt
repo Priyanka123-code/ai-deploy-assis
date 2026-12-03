@@ -5,3 +5,9 @@ psycopg[binary]==3.3.9
 pydantic-settings==2.16.3
 pytest==9.2.0
 httpx2==2.16.2
+openpyxl==3.1.5
+pymupdf==2.2
+pymupdf4llm==2.2
+pymupdf_layout==2.2
+python-docx==1.2.0
+python-multipart==0.0.34
