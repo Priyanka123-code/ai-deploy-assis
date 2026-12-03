@@ -1,7 +1,7 @@
 """Extract plain text from PDF, DOCX and XLSX files."""
 from pathlib import Path
 
-import fitz  # PyMuPDF
+import pymupdf
 from docx import Document
 from openpyxl import load_workbook
 
@@ -10,7 +10,7 @@ SUPPORTED = {".pdf", ".docx", ".xlsx"}
 
 def _pdf(path: Path) -> str:
     parts = []
-    with fitz.open(path) as pdf:
+    with pymupdf.open(path) as pdf:
         for number, page in enumerate(pdf, start=1):
             parts.append(f"[page {number}]\n{page.get_text().strip()}")
     return "\n\n".join(parts)

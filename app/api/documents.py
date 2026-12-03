@@ -1,14 +1,15 @@
 import hashlib
-import json
 import logging
 import re
 import uuid
-from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.database.models import Document
+from app.database.session import get_db
 from app.ingestion.extract import SUPPORTED, extract_text
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -19,7 +20,7 @@ MAGIC = {".pdf": b"%PDF", ".docx": b"PK", ".xlsx": b"PK"}
 
 
 @router.post("", status_code=201)
-async def upload_document(file: UploadFile):
+async def upload_document(file: UploadFile, db: Session = Depends(get_db)):
     settings = get_settings()
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in SUPPORTED:
@@ -46,17 +47,49 @@ async def upload_document(file: UploadFile):
         logger.exception("Extraction failed for %s", doc_id)
         raise HTTPException(422, "Could not read this file; it may be damaged or protected")
 
-    (base / "text" / f"{doc_id}.txt").write_text(text, encoding="utf-8")
-    meta = {
-        "id": doc_id,
-        "original_filename": file.filename,
-        "kind": suffix.lstrip("."),
-        "size_bytes": len(content),
-        "sha256": hashlib.sha256(content).hexdigest(),
-        "characters_extracted": len(text),
+    text_file = base / "text" / f"{doc_id}.txt"
+    text_file.write_text(text, encoding="utf-8")
+    doc = Document(
+        id=uuid.UUID(doc_id),
+        original_filename=(file.filename or "")[:255],
+        kind=suffix.lstrip("."),
+        size_bytes=len(content),
+        sha256=hashlib.sha256(content).hexdigest(),
+        characters_extracted=len(text),
         # a PDF with almost no text is usually a scan and needs OCR
-        "needs_ocr": suffix == ".pdf" and len(re.sub(r"\[page \d+\]", "", text).strip()) < 20,
-        "uploaded_at": datetime.now(timezone.utc).isoformat(),
+        needs_ocr=suffix == ".pdf" and len(re.sub(r"\[page \d+\]", "", text).strip()) < 20,
+        stored_path=str(stored),
+        text_path=str(text_file),
+    )
+    db.add(doc)
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        stored.unlink(missing_ok=True)
+        text_file.unlink(missing_ok=True)
+        logger.exception("Saving document %s failed", doc_id)
+        raise HTTPException(503, "Could not save the document record")
+    db.refresh(doc)
+    return _view(doc)
+
+
+def _view(doc: Document) -> dict:
+    return {
+        "id": str(doc.id),
+        "original_filename": doc.original_filename,
+        "kind": doc.kind,
+        "size_bytes": doc.size_bytes,
+        "sha256": doc.sha256,
+        "characters_extracted": doc.characters_extracted,
+        "needs_ocr": doc.needs_ocr,
+        "uploaded_at": doc.uploaded_at.isoformat(),
     }
-    (base / "uploads" / f"{doc_id}.json").write_text(json.dumps(meta, indent=2))
-    return meta
+
+
+@router.get("/{doc_id}")
+def get_document(doc_id: uuid.UUID, db: Session = Depends(get_db)):
+    doc = db.get(Document, doc_id)
+    if doc is None:
+        raise HTTPException(404, "Document not found")
+    return _view(doc)

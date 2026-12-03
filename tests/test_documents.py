@@ -5,11 +5,33 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
 from app.api.documents import router
 from app.core.config import get_settings
+from app.database.models import Base
+from app.database.session import get_db
 
 app = FastAPI()
 app.include_router(router)
+
+# Tests use in-memory SQLite so they never touch the real PostgreSQL database.
+_engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+Base.metadata.create_all(_engine)
+_Session = sessionmaker(bind=_engine)
+
+
+def _override_db():
+    db = _Session()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+app.dependency_overrides[get_db] = _override_db
 client = TestClient(app)
 
 
@@ -67,3 +89,11 @@ def test_scanned_pdf_flagged(monkeypatch, tmp_path):
     d = fitz.open(); d.new_page()
     r = client.post("/documents", files={"file": ("scan.pdf", d.tobytes())})
     assert r.json()["needs_ocr"] is True
+
+def test_record_saved_and_readable(monkeypatch, tmp_path):
+    _use_tmp(monkeypatch, tmp_path)
+    r = client.post("/documents", files={"file": ("sow.docx", _docx_bytes())})
+    assert r.status_code == 201
+    got = client.get(f"/documents/{r.json()['id']}")
+    assert got.status_code == 200 and got.json()["original_filename"] == "sow.docx"
+    assert client.get("/documents/00000000-0000-0000-0000-000000000000").status_code == 404
