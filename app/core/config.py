@@ -18,7 +18,10 @@ class Settings(BaseSettings):
     db_name: str = "ai_deploy"
     db_user: str = "ai_deploy_app"
     db_password: SecretStr = SecretStr("")  # SecretStr hides it in logs
-
+    
+    llm_provider: str = "gemini"
+    llm_api_key: SecretStr = SecretStr("")
+    llm_model: str = ""
 
 @lru_cache
 def get_settings() -> Settings:
