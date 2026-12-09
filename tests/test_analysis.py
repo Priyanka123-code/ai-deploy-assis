@@ -131,6 +131,12 @@ def test_api_analyze_store_and_read(monkeypatch, tmp_path):
     assert r.status_code == 201 and r.json()["model"] == "fake-model"
     got = client.get(f"/documents/{doc_id}/analysis")
     assert got.status_code == 200 and len(got.json()["analysis"]["tasks"]) == 3
+    summ = client.get(f"/documents/{doc_id}/analysis/summary")
+    assert summ.status_code == 200
+    assert [t["id"] for t in summ.json()["suggested_order"]] == ["TASK-001", "TASK-003", "TASK-002"]
+    assert [t["id"] for t in summ.json()["needs_engineer_check"]] == ["TASK-003"]
+    missing = "00000000-0000-0000-0000-000000000000"
+    assert client.get(f"/documents/{missing}/analysis/summary").status_code == 404
 
 
 def test_api_errors(monkeypatch, tmp_path):

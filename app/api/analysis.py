@@ -7,10 +7,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents.sow_analyzer import AnalysisError, analyze_sow
+from app.agents.summary import build_summary
 from app.database.models import Document, SowAnalysisRecord
 from app.database.session import get_db
 from app.llm.base import LLMClient, LLMError
 from app.llm.factory import get_llm
+from app.schemas.sow import SowAnalysis
 
 router = APIRouter(prefix="/documents", tags=["analysis"])
 logger = logging.getLogger(__name__)
@@ -53,8 +55,7 @@ def analyze_document(doc_id: uuid.UUID, db: Session = Depends(get_db), llm: LLMC
     return _view(rec)
 
 
-@router.get("/{doc_id}/analysis")
-def latest_analysis(doc_id: uuid.UUID, db: Session = Depends(get_db)):
+def _latest(db: Session, doc_id: uuid.UUID) -> SowAnalysisRecord:
     rec = db.scalars(
         select(SowAnalysisRecord)
         .where(SowAnalysisRecord.document_id == doc_id)
@@ -63,4 +64,15 @@ def latest_analysis(doc_id: uuid.UUID, db: Session = Depends(get_db)):
     ).first()
     if rec is None:
         raise HTTPException(404, "No analysis for this document yet")
-    return _view(rec)
+    return rec
+
+
+@router.get("/{doc_id}/analysis")
+def latest_analysis(doc_id: uuid.UUID, db: Session = Depends(get_db)):
+    return _view(_latest(db, doc_id))
+
+
+@router.get("/{doc_id}/analysis/summary")
+def analysis_summary(doc_id: uuid.UUID, db: Session = Depends(get_db)):
+    rec = _latest(db, doc_id)
+    return {"analysis_id": str(rec.id), "model": rec.model, **build_summary(SowAnalysis.model_validate(rec.analysis))}
