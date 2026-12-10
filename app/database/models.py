@@ -20,6 +20,13 @@ class Document(Base):
     sha256: Mapped[str] = mapped_column(String(64), index=True)
     characters_extracted: Mapped[int] = mapped_column(Integer)
     needs_ocr: Mapped[bool] = mapped_column(Boolean, default=False)
+        # Metadata for retrieval. NULL means "not provided"; nothing is guessed.
+    document_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    oem: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    product_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    product_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    operating_system: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    document_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
     stored_path: Mapped[str] = mapped_column(Text)
     text_path: Mapped[str] = mapped_column(Text)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
