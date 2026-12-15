@@ -1,0 +1,147 @@
+"""Qdrant access: one collection holding one point per chunk (vector + metadata payload)."""
+import logging
+from dataclasses import dataclass
+from functools import lru_cache
+
+from qdrant_client import QdrantClient, models
+
+from app.core.config import get_settings
+
+logger = logging.getLogger(__name__)
+
+# Metadata fields that search can filter on (exact match).
+FILTER_FIELDS = (
+    "document_id",
+    "document_type",
+    "oem",
+    "product_name",
+    "product_version",
+    "operating_system",
+    "document_version",
+)
+
+
+class VectorStoreError(Exception):
+    """The vector database failed or is not reachable."""
+
+
+@dataclass
+class Point:
+    id: str
+    vector: list[float]
+    payload: dict
+
+
+@dataclass
+class SearchHit:
+    score: float
+    payload: dict
+
+
+def _equals(field: str, value: str) -> models.FieldCondition:
+    return models.FieldCondition(key=field, match=models.MatchValue(value=value))
+
+
+class VectorStore:
+    def __init__(self, client: QdrantClient, collection: str):
+        self._client = client
+        self.collection = collection
+
+    def _run(self, action, *args, **kwargs):
+        try:
+            return action(*args, **kwargs)
+        except VectorStoreError:
+            raise
+        except Exception as exc:
+            logger.warning("Vector database call failed: %s", type(exc).__name__)
+            raise VectorStoreError(f"Vector database error ({type(exc).__name__})") from exc
+
+    def health(self) -> dict:
+        exists = self._run(self._client.collection_exists, self.collection)
+        info = {"collection": self.collection, "collection_exists": exists, "points": 0, "vector_size": None}
+        if exists:
+            info["points"] = self._run(self._client.count, self.collection, exact=True).count
+            info["vector_size"] = self._vector_size()
+        return info
+
+    def _vector_size(self) -> int:
+        details = self._run(self._client.get_collection, self.collection)
+        return details.config.params.vectors.size
+
+    def ensure_collection(self, dimension: int) -> None:
+        """Create the collection if needed. Refuse if it holds vectors of a different size."""
+        if self._run(self._client.collection_exists, self.collection):
+            existing = self._vector_size()
+            if existing != dimension:
+                raise VectorStoreError(
+                    f"Collection '{self.collection}' stores vectors of size {existing} but the embedder "
+                    f"produces size {dimension}. Delete the collection and index again."
+                )
+            return
+        self._run(
+            self._client.create_collection,
+            self.collection,
+            vectors_config=models.VectorParams(size=dimension, distance=models.Distance.COSINE),
+        )
+        for field in FILTER_FIELDS:  # faster filtering on a server; ignored in local mode
+            self._run(
+                self._client.create_payload_index,
+                self.collection,
+                field_name=field,
+                field_schema=models.PayloadSchemaType.KEYWORD,
+            )
+
+    def upsert(self, points: list[Point]) -> None:
+        """Insert points, or overwrite those with the same id (so re-indexing never duplicates)."""
+        if not points:
+            return
+        structs = [models.PointStruct(id=p.id, vector=p.vector, payload=p.payload) for p in points]
+        self._run(self._client.upsert, self.collection, points=structs)
+
+    def delete_document(self, document_id: str) -> int:
+        """Remove every chunk of one document. Returns how many were removed."""
+        if not self._run(self._client.collection_exists, self.collection):
+            return 0
+        condition = models.Filter(must=[_equals("document_id", document_id)])
+        count = self._run(self._client.count, self.collection, count_filter=condition, exact=True).count
+        if count:
+            self._run(self._client.delete, self.collection, points_selector=models.FilterSelector(filter=condition))
+        return count
+
+    def search(
+        self,
+        vector: list[float],
+        top_k: int = 5,
+        filters: dict[str, str] | None = None,
+        min_score: float | None = None,
+    ) -> list[SearchHit]:
+        conditions = []
+        for field, value in (filters or {}).items():
+            if field not in FILTER_FIELDS:
+                raise ValueError(f"Cannot filter on '{field}'")
+            if value:
+                conditions.append(_equals(field, value))
+        if not self._run(self._client.collection_exists, self.collection):
+            return []
+        response = self._run(
+            self._client.query_points,
+            self.collection,
+            query=vector,
+            query_filter=models.Filter(must=conditions) if conditions else None,
+            limit=top_k,
+            score_threshold=min_score,
+            with_payload=True,
+        )
+        return [SearchHit(score=p.score, payload=p.payload or {}) for p in response.points]
+
+
+@lru_cache
+def _client() -> QdrantClient:
+    s = get_settings()
+    if s.qdrant_path:
+        return QdrantClient(path=s.qdrant_path)
+    return QdrantClient(url=s.qdrant_url, timeout=30)
+
+
+def get_store() -> VectorStore:
+    return VectorStore(_client(), get_settings().qdrant_collection)

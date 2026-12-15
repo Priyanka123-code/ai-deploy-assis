@@ -23,6 +23,15 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr = SecretStr("")
     llm_model: str = ""
 
+    embedding_provider: str = "gemini"
+    embedding_model: str = "gemini-embedding-001"
+    mistral_api_key: SecretStr = SecretStr("")
+    embedding_batch_size: int = 16
+    embedding_dimension: int = 768  # Gemini only: size of each vector (128-3072)
+    qdrant_url: str = "http://localhost:6333"
+    qdrant_path: str = ""  # if set, use Qdrant's built-in local mode in this folder instead of a server
+    qdrant_collection: str = "technical_docs"
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
