@@ -1,16 +1,14 @@
 """Turn text into embeddings (lists of numbers that capture meaning).
 
-MistralEmbedder calls Mistral's embeddings API. HashingEmbedder is an offline stand-in
-for tests and development without a key; it only knows about shared words.
+GeminiEmbedder calls Google's embeddings API (same key as the Gemini LLM).
+HashingEmbedder is an offline stand-in for tests and development without a key;
+it only knows about shared words.
 """
 import hashlib
-import json
 import logging
 import math
 import re
 import time
-import urllib.error
-import urllib.request
 from typing import Callable, Protocol
 
 from app.core.config import get_settings
@@ -39,114 +37,6 @@ def cosine_similarity(a: list[float], b: list[float]) -> float:
     na = math.sqrt(sum(x * x for x in a))
     nb = math.sqrt(sum(y * y for y in b))
     return dot / (na * nb) if na and nb else 0.0
-
-
-# transport(url, headers, payload, timeout) -> (status, lower-cased response headers, body bytes)
-Transport = Callable[[str, dict, dict, float], tuple[int, dict, bytes]]
-
-
-def _urllib_transport(url: str, headers: dict, payload: dict, timeout: float) -> tuple[int, dict, bytes]:
-    request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as resp:
-            return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
-    except urllib.error.HTTPError as exc:
-        return exc.code, {k.lower(): v for k, v in exc.headers.items()}, exc.read()
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise EmbeddingError(f"Could not reach the embedding service ({type(exc).__name__})") from exc
-
-
-class MistralEmbedder:
-    def __init__(
-        self,
-        api_key: str,
-        model: str = "mistral-embed",
-        batch_size: int = 16,
-        max_retries: int = 5,
-        timeout: float = 60.0,
-        base_url: str = "https://api.mistral.ai/v1",
-        transport: Transport = _urllib_transport,
-        sleep: Callable[[float], None] = time.sleep,
-    ):
-        if not api_key:
-            raise EmbeddingError("MISTRAL_API_KEY is not set")
-        if batch_size < 1:
-            raise ValueError("batch_size must be at least 1")
-        self.model_name = model
-        self.dimension: int | None = None
-        self._key = api_key
-        self._batch_size = batch_size
-        self._max_retries = max_retries
-        self._timeout = timeout
-        self._url = base_url.rstrip("/") + "/embeddings"
-        self._transport = transport
-        self._sleep = sleep
-
-    def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        if any(not t.strip() for t in texts):
-            raise ValueError("cannot embed blank text")
-        vectors: list[list[float]] = []
-        for start in range(0, len(texts), self._batch_size):
-            vectors.extend(self._embed_batch(texts[start : start + self._batch_size]))
-        return vectors
-
-    def embed_query(self, text: str) -> list[float]:
-        if not text.strip():
-            raise ValueError("cannot embed blank text")
-        return self._embed_batch([text])[0]
-
-    def _embed_batch(self, batch: list[str]) -> list[list[float]]:
-        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self._key}"}
-        payload = {"model": self.model_name, "input": batch}
-        status = 0
-        for attempt in range(self._max_retries + 1):
-            status, resp_headers, body = self._transport(self._url, headers, payload, self._timeout)
-            if status == 200:
-                return self._parse(body, len(batch))
-            if status not in RETRY_STATUSES:
-                hint = " (check MISTRAL_API_KEY)" if status in (401, 403) else ""
-                raise EmbeddingError(f"Embedding API returned HTTP {status}{hint}{self._account_message(status, body)}")
-            if attempt < self._max_retries:
-                delay = self._retry_delay(resp_headers, attempt)
-                logger.warning("Embedding API returned %s; retrying in %.0fs", status, delay)
-                self._sleep(delay)
-        raise EmbeddingError(f"Embedding API still failing after {self._max_retries + 1} attempts (HTTP {status})")
-
-    @staticmethod
-    def _account_message(status: int, body: bytes) -> str:
-        """Mistral's own explanation for key, permission and billing errors (401, 402, 403).
-
-        Other statuses are left out so a message can never echo the text we sent.
-        """
-        if status not in (401, 402, 403):
-            return ""
-        try:
-            message = json.loads(body).get("message")
-        except (ValueError, AttributeError):
-            return ""
-        return f": {str(message)[:200]}" if message else ""
-
-    @staticmethod
-    def _retry_delay(headers: dict, attempt: int) -> float:
-        retry_after = headers.get("retry-after", "")
-        if retry_after.isdigit():
-            return min(float(retry_after), 60.0)
-        return float(min(2**attempt, 30))
-
-    def _parse(self, body: bytes, expected: int) -> list[list[float]]:
-        try:
-            items = sorted(json.loads(body)["data"], key=lambda item: item["index"])
-            vectors = [[float(x) for x in item["embedding"]] for item in items]
-        except (ValueError, KeyError, TypeError) as exc:
-            raise EmbeddingError("Embedding API returned an unexpected response") from exc
-        if [item["index"] for item in items] != list(range(expected)):
-            raise EmbeddingError("Embedding API returned the wrong number of vectors")
-        for vector in vectors:
-            if self.dimension is None:
-                self.dimension = len(vector)
-            if len(vector) != self.dimension or not vector:
-                raise EmbeddingError("Embedding size changed between requests")
-        return vectors
 
 
 class GeminiEmbedder:
@@ -235,7 +125,6 @@ class GeminiEmbedder:
         return vectors
 
 
-
 class HashingEmbedder:
     """Offline stand-in: words are hashed into a fixed-size vector. For tests and development only."""
 
@@ -263,21 +152,12 @@ class HashingEmbedder:
 def get_embedder() -> Embedder:
     s = get_settings()
     if s.embedding_provider == "gemini":
-        if s.embedding_model.startswith("mistral"):
-            raise EmbeddingError("EMBEDDING_MODEL must be a Gemini model, e.g. gemini-embedding-001")
         return GeminiEmbedder(
             api_key=s.llm_api_key.get_secret_value(),
             model=s.embedding_model,
             dimension=s.embedding_dimension,
             batch_size=s.embedding_batch_size,
         )
-    if s.embedding_provider == "mistral":
-        return MistralEmbedder(
-            api_key=s.mistral_api_key.get_secret_value(),
-            model=s.embedding_model,
-            batch_size=s.embedding_batch_size,
-        )
     if s.embedding_provider == "hashing":
         return HashingEmbedder()
     raise EmbeddingError(f"Unsupported embedding provider: {s.embedding_provider}")
-

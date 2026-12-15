@@ -25,7 +25,6 @@ class Settings(BaseSettings):
 
     embedding_provider: str = "gemini"
     embedding_model: str = "gemini-embedding-001"
-    mistral_api_key: SecretStr = SecretStr("")
     embedding_batch_size: int = 16
     embedding_dimension: int = 768  # Gemini only: size of each vector (128-3072)
     qdrant_url: str = "http://localhost:6333"

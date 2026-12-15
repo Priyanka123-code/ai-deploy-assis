@@ -97,7 +97,7 @@ def test_embedding_and_database_failures_map_to_http_errors():
     assert r.status_code == 502 and "402" in r.json()["detail"]
 
     def not_configured():
-        raise HTTPException(503, "MISTRAL_API_KEY is not set")
+        raise HTTPException(503, "LLM_API_KEY is not set")
 
     app.dependency_overrides[get_embedder_dependency] = not_configured
     assert client.post("/rag/ingest", json={"document_id": doc_id}).status_code == 503
