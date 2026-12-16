@@ -98,6 +98,13 @@ class VectorStore:
         structs = [models.PointStruct(id=p.id, vector=p.vector, payload=p.payload) for p in points]
         self._run(self._client.upsert, self.collection, points=structs)
 
+    def existing_ids(self, ids: list[str]) -> set[str]:
+        """Which of these point ids are already stored. Lets a big index run resume where it stopped."""
+        if not ids or not self._run(self._client.collection_exists, self.collection):
+            return set()
+        records = self._run(self._client.retrieve, self.collection, ids=ids, with_payload=False, with_vectors=False)
+        return {str(r.id) for r in records}
+
     def delete_document(self, document_id: str) -> int:
         """Remove every chunk of one document. Returns how many were removed."""
         if not self._run(self._client.collection_exists, self.collection):

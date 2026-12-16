@@ -114,3 +114,112 @@ def test_embedding_and_database_failures_map_to_http_errors():
     assert client.get("/rag/health").status_code == 503
     assert client.delete(f"/rag/documents/{doc_id}").status_code == 503
     app.dependency_overrides[get_store] = lambda: _store
+
+def test_search_returns_ranked_evidence_and_respects_filters():
+    doc_id = upload_pdf()
+    client.post("/rag/ingest", json={"document_id": doc_id})
+    r = client.post("/rag/search", json={"query": "backup proxy requirements and ports", "top_k": 2})
+    body = r.json()
+    assert r.status_code == 200 and body["count"] == len(body["results"]) >= 1
+    first = body["results"][0]
+    assert first["oem"] == "Veeam" and first["page_number"] == 1 and "proxy" in first["text"].lower()
+    nothing = client.post("/rag/search", json={"query": "backup proxy", "filters": {"oem": "Nobody"}})
+    assert nothing.status_code == 200 and nothing.json() == {"query": "backup proxy", "count": 0, "results": []}
+    only_doc = client.post("/rag/search", json={"query": "backup proxy", "filters": {"document_id": doc_id}})
+    assert only_doc.json()["count"] >= 1
+    client.delete(f"/rag/documents/{doc_id}")
+
+
+def test_search_validates_input_and_maps_failures():
+    assert client.post("/rag/search", json={"query": "ab"}).status_code == 422
+    assert client.post("/rag/search", json={"query": "x" * 1001}).status_code == 422
+    assert client.post("/rag/search", json={"query": "valid question", "top_k": 0}).status_code == 422
+    assert client.post("/rag/search", json={"query": "valid question", "top_k": 21}).status_code == 422
+    assert client.post("/rag/search", json={"query": "valid question", "min_score": 1.5}).status_code == 422
+    assert client.post("/rag/search", json={"query": "valid question", "filters": {"nope": "x"}}).status_code == 200
+
+    class Failing(HashingEmbedder):
+        def embed_query(self, text):
+            raise EmbeddingError("Gemini embedding failed: HTTP 429")
+
+    app.dependency_overrides[get_embedder_dependency] = lambda: Failing()
+    assert client.post("/rag/search", json={"query": "valid question"}).status_code == 502
+    app.dependency_overrides[get_embedder_dependency] = lambda: HashingEmbedder()
+
+    class DownStore:
+        def search(self, *a, **k):
+            raise VectorStoreError("down")
+
+    app.dependency_overrides[get_store] = lambda: DownStore()
+    assert client.post("/rag/search", json={"query": "valid question"}).status_code == 503
+    app.dependency_overrides[get_store] = lambda: _store
+
+    
+
+# ---------- /rag/query ----------
+import json as _json
+
+from fastapi import HTTPException as _HTTPException
+
+from app.llm.base import LLMError
+from app.llm.factory import get_llm
+
+
+class QueryLLM:
+    model_name = "fake-model"
+
+    def __init__(self, reply=None, error=None):
+        self.reply, self.error, self.calls = reply, error, 0
+
+    def complete(self, system, user):
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return self.reply
+
+
+GOOD = _json.dumps({"found": True, "answer": "Check the ports.",
+                    "citations": [{"chunk": 1, "quote": "Backup proxy requirements and ports."}], "notes": None})
+
+
+def test_query_answers_with_sources_and_not_found_without_llm_call():
+    # empty index: nothing to retrieve, so the model must not be called
+    llm = QueryLLM(GOOD)
+    app.dependency_overrides[get_llm] = lambda: llm
+    empty = client.post("/rag/query", json={"question": "What ports does the proxy need?", "min_score": 0.0})
+    assert empty.status_code == 200 and empty.json()["found"] is False and llm.calls == 0
+
+    doc_id = upload_pdf()
+    client.post("/rag/ingest", json={"document_id": doc_id})
+    r = client.post("/rag/query", json={"question": "What ports does the backup proxy need?", "min_score": 0.0})
+    body = r.json()
+    assert r.status_code == 200 and body["found"] and body["answer"] == "Check the ports."
+    assert body["sources"][0]["quote_verified"] and body["sources"][0]["page_number"] == 1
+    assert body["question"].startswith("What ports") and llm.calls == 1
+    client.delete(f"/rag/documents/{doc_id}")
+    app.dependency_overrides.pop(get_llm, None)
+
+
+def test_query_error_mapping():
+    doc_id = upload_pdf()
+    client.post("/rag/ingest", json={"document_id": doc_id})
+    body = {"question": "What ports does the backup proxy need?", "min_score": 0.0}
+
+    app.dependency_overrides[get_llm] = lambda: QueryLLM(error=LLMError("quota exceeded for key abc"))
+    r = client.post("/rag/query", json=body)
+    assert r.status_code == 502 and "abc" not in r.text
+
+    app.dependency_overrides[get_llm] = lambda: QueryLLM("garbage")
+    assert client.post("/rag/query", json=body).status_code == 502
+
+    def not_configured():
+        raise _HTTPException(503, "LLM is not configured")
+
+    app.dependency_overrides[get_llm] = not_configured
+    assert client.post("/rag/query", json=body).status_code == 503
+
+    app.dependency_overrides[get_llm] = lambda: QueryLLM(GOOD)
+    assert client.post("/rag/query", json={"question": "ab"}).status_code == 422
+    assert client.post("/rag/query", json={"question": "x" * 1001}).status_code == 422
+    client.delete(f"/rag/documents/{doc_id}")
+    app.dependency_overrides.pop(get_llm, None)

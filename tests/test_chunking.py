@@ -108,3 +108,56 @@ def test_repeated_line_in_the_middle_of_pages_is_kept(tmp_path):
 def test_lone_bullets_are_joined_to_their_text():
     raw = "Intro\n• \nMicrosoft SQL Server \n• \nPostgreSQL \nEnd"
     assert _join_bullets(raw) == "Intro\n• Microsoft SQL Server \n• PostgreSQL \nEnd"
+
+
+# ---------- PDFs without a table of contents ----------
+def test_numbered_headings_become_sections_and_carry_over_pages(tmp_path):
+    p = tmp_path / "plain.pdf"
+    _pdf(p, [
+        "Quick Start\nIntro text before any heading.",
+        "1. Overview\nWhat this is.\n2. Setup\nProcedure\n1. Open the console.\n2. Enter a name\n3. Save it.",
+        "More setup text on the next page.\n3. Run the job\nRun it.",
+    ])
+    pages = extract_pages(p)
+    assert [(x.page, x.section) for x in pages] == [
+        (1, None), (2, "1. Overview"), (2, "2. Setup"), (3, "2. Setup"), (3, "3. Run the job"),
+    ]
+    chunks = chunk_pages(pages)
+    assert chunks[1].text.startswith("1. Overview") and chunks[2].text.startswith("2. Setup")
+    assert "More setup text" in chunks[3].text and chunks[3].section == "2. Setup"
+
+
+def test_steps_and_out_of_order_numbers_are_not_headings(tmp_path):
+    p = tmp_path / "steps.pdf"
+    _pdf(p, ["3. Starts at three\nbody", "1. Install the server.\n2. Configure it\nbody"])
+    # "3." cannot be the first heading; "1. Install the server." ends like a sentence;
+    # "2. Configure it" is only a heading if 1 was a heading, which it was not.
+    assert all(x.section is None for x in extract_pages(p))
+
+
+def test_pdf_with_toc_is_not_split_by_numbered_lines(tmp_path):
+    p = tmp_path / "toc.pdf"
+    _pdf(p, ["1. Overview\ntext\n2. Setup\ntext"], toc=[[1, "Installation", 1]])
+    pages = extract_pages(p)
+    assert len(pages) == 1 and pages[0].section == "Installation"
+
+
+# ---------- headers and footers in short documents ----------
+def test_short_document_lines_on_every_page_are_removed(tmp_path):
+    p = tmp_path / "short.pdf"
+    d = pymupdf.open()
+    for n in range(1, 5):
+        page = d.new_page()
+        page.insert_textbox(pymupdf.Rect(50, 60, 550, 700),
+                            f"Sample lab document header\nPage {n}\nBody line {chr(96 + n) * 4}\nNote: back up first\nmore {n}\nend {n}\nlast {n}")
+    d.save(p)
+    d.close()
+    pages = extract_pages(p)
+    assert all("Sample lab document header" not in x.text and f"Page {x.page}" not in x.text for x in pages)
+    assert all("Body line" in x.text for x in pages)
+
+
+def test_short_document_line_on_some_pages_is_kept(tmp_path):
+    p = tmp_path / "some.pdf"
+    _pdf(p, ["Shared top line\nA body", "Shared top line\nB body", "Different top\nC body", "Other top\nD body"])
+    assert sum("Shared top line" in x.text for x in extract_pages(p)) == 2

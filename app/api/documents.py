@@ -50,18 +50,34 @@ async def upload_document(
         raise HTTPException(400, "Only PDF, DOCX and XLSX files are accepted")
 
     limit = settings.max_upload_mb * 1024 * 1024
-    content = await file.read(limit + 1)
-    if len(content) > limit:
-        raise HTTPException(413, f"File is larger than {settings.max_upload_mb} MB")
-    if not content.startswith(MAGIC[suffix]):
-        raise HTTPException(400, "File content does not match its extension")
-
     doc_id = str(uuid.uuid4())
     base = Path(settings.storage_dir)
     (base / "uploads").mkdir(parents=True, exist_ok=True)
     (base / "text").mkdir(parents=True, exist_ok=True)
     stored = base / "uploads" / f"{doc_id}{suffix}"  # generated name, never the client's
-    stored.write_bytes(content)
+
+    # Stream to disk in 1 MB pieces: memory use stays small however big the file is.
+    size, digest, first = 0, hashlib.sha256(), b""
+    too_big = False
+    with stored.open("wb") as out:
+        while True:
+            piece = await file.read(1024 * 1024)
+            if not piece:
+                break
+            if size == 0:
+                first = piece[:8]
+            size += len(piece)
+            if size > limit:
+                too_big = True
+                break
+            digest.update(piece)
+            out.write(piece)
+    if too_big:
+        stored.unlink(missing_ok=True)
+        raise HTTPException(413, f"File is larger than {settings.max_upload_mb} MB")
+    if not first.startswith(MAGIC[suffix]):
+        stored.unlink(missing_ok=True)
+        raise HTTPException(400, "File content does not match its extension")
 
     try:
         text = extract_text(stored)
@@ -76,8 +92,8 @@ async def upload_document(
         id=uuid.UUID(doc_id),
         original_filename=(file.filename or "")[:255],
         kind=suffix.lstrip("."),
-        size_bytes=len(content),
-        sha256=hashlib.sha256(content).hexdigest(),
+        size_bytes=size,
+        sha256=digest.hexdigest(),
         characters_extracted=len(text),
         # a PDF with almost no text is usually a scan and needs OCR
         needs_ocr=suffix == ".pdf" and len(re.sub(r"\[page \d+\]", "", text).strip()) < 20,

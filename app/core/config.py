@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://localhost:6333"
     qdrant_path: str = ""  # if set, use Qdrant's built-in local mode in this folder instead of a server
     qdrant_collection: str = "technical_docs"
+    retrieval_top_k: int = 5
+    retrieval_min_score: float = 0.6  # raise after checking real scores (Module 3.9)
 
 @lru_cache
 def get_settings() -> Settings:

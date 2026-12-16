@@ -104,7 +104,8 @@ class GeminiEmbedder:
                     where = f"HTTP {code}" if code else type(exc).__name__
                     raise EmbeddingError(f"Gemini embedding failed: {where}{hint}") from exc
                 if attempt < self._max_retries:
-                    delay = float(min(2**attempt, 30))
+                    # 429 = per-minute quota: short waits are useless, wait for the minute to roll over
+                    delay = float(min(20 * (attempt + 1), 65)) if code == 429 else float(min(2**attempt, 30))
                     logger.warning("Gemini embeddings returned %s; retrying in %.0fs", code, delay)
                     self._sleep(delay)
         raise EmbeddingError(f"Gemini embeddings still failing after {self._max_retries + 1} attempts (HTTP {code})")

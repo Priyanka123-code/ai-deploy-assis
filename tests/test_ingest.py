@@ -96,3 +96,56 @@ def test_switching_embedder_size_is_refused_not_mixed(tmp_path, store):
     from app.rag.vector_store import VectorStoreError
     with pytest.raises(VectorStoreError, match="size 64"):
         ingest_document(doc, HashingEmbedder(dimension=128), store)
+
+
+# ---------- resume mode (big documents) ----------
+class CountingEmbedder(HashingEmbedder):
+    def __init__(self):
+        super().__init__()
+        self.embedded = 0
+
+    def embed_documents(self, texts):
+        self.embedded += len(texts)
+        return super().embed_documents(texts)
+
+
+def test_resume_skips_stored_chunks_and_page_ranges_add_up(tmp_path, store):
+    doc = make_doc(tmp_path)
+    full = ingest_document(doc, HashingEmbedder(), store).chunks_indexed
+    store.delete_document(str(doc.id))
+    e = CountingEmbedder()
+    first = ingest_document(doc, e, store, page_from=1, page_to=1, resume=True)
+    second = ingest_document(doc, e, store, page_from=2, page_to=3, resume=True)
+    assert first.chunks_skipped == 0 and second.chunks_skipped == 0
+    assert store.health()["points"] == full and e.embedded == full  # nothing was replaced or embedded twice
+    again = ingest_document(doc, e, store, resume=True)
+    assert again.chunks_indexed == 0 and again.chunks_skipped == full and e.embedded == full  # free re-run
+
+
+def test_a_failure_part_way_can_be_continued(tmp_path, store):
+    doc = make_doc(tmp_path)
+
+    class FailsOnSecondBatch(HashingEmbedder):
+        calls = 0
+
+        def embed_documents(self, texts):
+            FailsOnSecondBatch.calls += 1
+            if FailsOnSecondBatch.calls == 2:
+                raise EmbeddingError("rate limited")
+            return super().embed_documents(texts)
+
+    with pytest.raises(EmbeddingError):
+        ingest_document(doc, FailsOnSecondBatch(), store, resume=True, batch_size=4)
+    stored = store.health()["points"]
+    assert stored == 4  # the first batch is kept
+    finished = ingest_document(doc, HashingEmbedder(), store, resume=True, batch_size=4)
+    assert finished.chunks_skipped == 4 and store.health()["points"] == stored + finished.chunks_indexed
+    assert store.health()["points"] == ingest_document(doc, HashingEmbedder(), store).chunks_indexed
+
+
+def test_progress_is_reported_per_batch(tmp_path, store):
+    seen = []
+    ingest_document(make_doc(tmp_path), HashingEmbedder(), store, batch_size=5, progress=lambda *a: seen.append(a))
+    assert seen[-1][0] == seen[-1][1] and [s[0] for s in seen] == sorted(s[0] for s in seen) and len(seen) >= 2
+    with pytest.raises(ValueError):
+        ingest_document(make_doc(tmp_path), HashingEmbedder(), store, batch_size=0)
