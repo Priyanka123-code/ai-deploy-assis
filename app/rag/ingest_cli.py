@@ -31,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--to-page", type=int)
     parser.add_argument("--fresh", action="store_true", help="delete the document's existing points first")
     parser.add_argument("--batch", type=int, default=64, help="chunks per round")
-    parser.add_argument("--pause", type=float, default=1.0, help="seconds to wait after each round (rate limits)")
+    parser.add_argument("--pause", type=float, default=0.0, help="seconds to wait after each round (0 is fine for local Ollama)")
     args = parser.parse_args(argv)
 
     with SessionLocal() as db:
@@ -44,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
             store = get_store()
             if args.fresh:
                 print(f"Deleted {store.delete_document(str(doc.id))} old points")
+                print("Preparing chunks (the first run reads the whole PDF, later runs reuse a saved copy)...")
             started = time.time()
 
             def progress(done: int, total: int, skipped: int) -> None:

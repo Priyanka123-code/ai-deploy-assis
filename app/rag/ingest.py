@@ -1,16 +1,20 @@
 """Index one stored document: pages -> chunks -> embeddings -> Qdrant."""
+import hashlib
+import json
 import logging
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
 from app.database.models import Document
-from app.ingestion.chunking import chunk_pages
+from app.ingestion import chunking, pages
+from app.ingestion.chunking import Chunk, chunk_pages
 from app.ingestion.pages import extract_pages
 from app.rag.embeddings import Embedder
 from app.rag.metadata import build_chunk_metadata, chunk_point_id
-from app.rag.vector_store import Point, VectorStore
+from app.rag.vector_store import PROFILE_FIELD, Point, VectorStore
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +36,34 @@ class IngestResult:
     chunks_indexed: int
     embedding_model: str
     chunks_skipped: int = 0
+
+
+def _chunks_for(path: Path, chunk_size: int, chunk_overlap: int) -> list[Chunk]:
+    """Chunks of the whole document, cached next to the stored file.
+
+    Reading an 11,000-page PDF takes minutes. The first run does it once and saves the chunks;
+    later runs (resume, another page range) load the saved chunks. The cache is ignored, and
+    rebuilt, if the file, the chunk settings or the extraction/chunking code changed, so chunk
+    numbers (and therefore point ids) never silently shift.
+    """
+    stat = path.stat()
+    code = hashlib.sha256(Path(pages.__file__).read_bytes() + Path(chunking.__file__).read_bytes()).hexdigest()
+    key = {"size": stat.st_size, "mtime": stat.st_mtime_ns, "chunk_size": chunk_size, "chunk_overlap": chunk_overlap, "code": code}
+    cache = path.with_name(f"{path.name}.chunks.json")
+    try:
+        saved = json.loads(cache.read_text(encoding="utf-8"))
+        if saved.get("key") == key:
+            return [Chunk(index=i, text=t, page=p, section=sec) for i, t, p, sec in saved["chunks"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass  # no cache, or an unreadable one: rebuild
+    chunks = chunk_pages(extract_pages(path), chunk_size=chunk_size, chunk_overlap=chunk_overlap)
+    try:
+        tmp = cache.with_name(cache.name + ".tmp")
+        tmp.write_text(json.dumps({"key": key, "chunks": [[c.index, c.text, c.page, c.section] for c in chunks]}), encoding="utf-8")
+        os.replace(tmp, cache)
+    except OSError:
+        logger.warning("Could not save the chunk cache for %s", path.name)  # slower restarts, but still correct
+    return chunks
 
 
 def ingest_document(
@@ -64,8 +96,11 @@ def ingest_document(
         raise IngestError("The stored file is missing", status=410)
     if batch_size < 1:
         raise ValueError("batch_size must be at least 1")
+    profile = getattr(embedder, "profile", None)
+    if profile:
+        store.assert_compatible(profile)  # fail now, before reading the PDF or calling the embedder
 
-    chunks = chunk_pages(extract_pages(path), chunk_size=chunk_size, chunk_overlap=chunk_overlap)
+    chunks = _chunks_for(path, chunk_size, chunk_overlap)
     if page_from is not None or page_to is not None:
         chunks = [
             c
@@ -90,7 +125,7 @@ def ingest_document(
             todo = batch
         if todo:
             vectors = embedder.embed_documents([c.text for c in todo])
-            store.ensure_collection(len(vectors[0]))
+            store.ensure_collection(len(vectors[0]), profile)
             if replace_pending:
                 store.delete_document(str(doc.id))
                 replace_pending = False
@@ -99,7 +134,12 @@ def ingest_document(
                     Point(
                         id=ids[c.index],
                         vector=vector,
-                        payload={**build_chunk_metadata(doc, c), "text": c.text, "embedding_model": embedder.model_name},
+                        payload={
+                            **build_chunk_metadata(doc, c),
+                            "text": c.text,
+                            "embedding_model": embedder.model_name,
+                            PROFILE_FIELD: profile,
+                        },
                     )
                     for c, vector in zip(todo, vectors)
                 ]

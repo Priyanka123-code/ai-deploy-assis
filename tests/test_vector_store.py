@@ -95,3 +95,44 @@ def test_database_failures_become_vector_store_errors():
     with pytest.raises(VectorStoreError) as err:
         VectorStore(Broken(), "x").health()
     assert "RuntimeError" in str(err.value) and "secret" not in str(err.value)
+
+
+
+# ---------- embedding profile (never mix vectors from different models) ----------
+PROFILE_A = "ollama|nomic-embed-text|3|nomic-prefixes-v1"
+PROFILE_B = "gemini|gemini-embedding-001|3|task-types"  # same size, different vector space
+
+
+def with_profile(profile):
+    return [Point(p.id, p.vector, {**p.payload, "embedding_profile": profile}) for p in points()]
+
+
+def test_same_profile_is_accepted_and_reported_in_health(store):
+    store.ensure_collection(3, PROFILE_A)
+    store.upsert(with_profile(PROFILE_A))
+    store.ensure_collection(3, PROFILE_A)
+    store.assert_compatible(PROFILE_A)
+    assert store.health()["embedding_profile"] == PROFILE_A
+
+
+def test_a_different_model_with_the_same_vector_size_is_refused(store):
+    store.ensure_collection(3, PROFILE_A)
+    store.upsert(with_profile(PROFILE_A))
+    for check in (lambda: store.assert_compatible(PROFILE_B), lambda: store.ensure_collection(3, PROFILE_B)):
+        with pytest.raises(VectorStoreError, match="cannot be mixed.*new name"):
+            check()
+    assert store.health()["points"] == 3  # nothing was touched
+
+
+def test_legacy_points_without_a_profile_are_not_reused(store):
+    store.ensure_collection(3)
+    store.upsert(points())  # as written before profile tracking
+    with pytest.raises(VectorStoreError, match="no recorded embedding model"):
+        store.assert_compatible(PROFILE_A)
+    assert store.health()["embedding_profile"] is None
+
+
+def test_empty_or_missing_collection_accepts_any_profile(store):
+    store.assert_compatible(PROFILE_A)  # no collection yet
+    store.ensure_collection(3, PROFILE_A)
+    store.assert_compatible(PROFILE_B)  # exists but empty

@@ -98,6 +98,9 @@ class Retriever:
         if isinstance(filters, QueryFilters):
             filters = filters.as_dict()
 
+        profile = getattr(self._embedder, "profile", None)
+        if profile:
+            self._store.assert_compatible(profile)  # refuse vectors from a different embedding model
         vector = self._embedder.embed_query(question)
         hits = self._store.search(
             vector,

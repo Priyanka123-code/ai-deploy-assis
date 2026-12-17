@@ -7,7 +7,7 @@ from qdrant_client import QdrantClient
 from app.database.models import Document
 from app.rag.embeddings import EmbeddingError, HashingEmbedder
 from app.rag.ingest import IngestError, ingest_document
-from app.rag.vector_store import VectorStore
+from app.rag.vector_store import VectorStore , VectorStoreError
 
 PAGES = [
     "Backup proxy installation steps and requirements. " * 30,
@@ -94,7 +94,7 @@ def test_switching_embedder_size_is_refused_not_mixed(tmp_path, store):
     doc = make_doc(tmp_path)
     ingest_document(doc, HashingEmbedder(dimension=64), store)
     from app.rag.vector_store import VectorStoreError
-    with pytest.raises(VectorStoreError, match="size 64"):
+    with pytest.raises(VectorStoreError, match="cannot be mixed"):
         ingest_document(doc, HashingEmbedder(dimension=128), store)
 
 
@@ -149,3 +149,74 @@ def test_progress_is_reported_per_batch(tmp_path, store):
     assert seen[-1][0] == seen[-1][1] and [s[0] for s in seen] == sorted(s[0] for s in seen) and len(seen) >= 2
     with pytest.raises(ValueError):
         ingest_document(make_doc(tmp_path), HashingEmbedder(), store, batch_size=0)
+
+
+
+
+# ---------- embedding profile and chunk cache ----------
+class OtherModelEmbedder(HashingEmbedder):
+    def __init__(self):
+        super().__init__()
+        self.profile = "ollama|some-other-model|64|nomic-prefixes-v1"  # same vector size, different model
+
+
+def test_a_different_embedding_model_is_refused_before_any_work(tmp_path, store):
+    doc = make_doc(tmp_path)
+    ingest_document(doc, HashingEmbedder(), store)
+    before = store.health()["points"]
+    calls = []
+
+    class Spy(OtherModelEmbedder):
+        def embed_documents(self, texts):
+            calls.append(len(texts))
+            return super().embed_documents(texts)
+
+    with pytest.raises(VectorStoreError, match="cannot be mixed"):
+        ingest_document(doc, Spy(), store, resume=True)
+    assert calls == [] and store.health()["points"] == before
+
+
+def test_points_record_the_embedding_profile(tmp_path, store):
+    ingest_document(make_doc(tmp_path), HashingEmbedder(), store)
+    assert store.health()["embedding_profile"] == HashingEmbedder().profile
+
+
+def test_restart_reuses_the_saved_chunks_instead_of_reading_the_pdf_again(tmp_path, store, monkeypatch):
+    from app.rag import ingest as ingest_module
+
+    doc = make_doc(tmp_path)
+    reads = []
+    real = ingest_module.extract_pages
+    monkeypatch.setattr(ingest_module, "extract_pages", lambda path: reads.append(path) or real(path))
+    first = ingest_document(doc, HashingEmbedder(), store, page_from=1, page_to=1, resume=True)
+    second = ingest_document(doc, HashingEmbedder(), store, page_from=2, page_to=3, resume=True)
+    assert len(reads) == 1  # the PDF was read once
+    full = ingest_document(doc, HashingEmbedder(), store, resume=True)
+    assert len(reads) == 1 and full.chunks_skipped == first.chunks_indexed + second.chunks_indexed
+    assert store.health()["points"] == first.chunks_indexed + second.chunks_indexed
+
+
+def test_chunk_cache_is_rebuilt_when_settings_change_and_ids_stay_stable(tmp_path, store, monkeypatch):
+    from app.rag import ingest as ingest_module
+
+    doc = make_doc(tmp_path)
+    reads = []
+    real = ingest_module.extract_pages
+    monkeypatch.setattr(ingest_module, "extract_pages", lambda path: reads.append(path) or real(path))
+    ingest_document(doc, HashingEmbedder(), store)
+    ids_before = {r.id for r in store._client.scroll("test_docs", limit=1000, with_payload=False)[0]}
+    ingest_document(doc, HashingEmbedder(), store, chunk_size=500, chunk_overlap=50)  # different settings
+    assert len(reads) == 2
+    store.delete_document(str(doc.id))
+    ingest_document(doc, HashingEmbedder(), store)  # back to the defaults: same ids as the first run
+    assert {r.id for r in store._client.scroll("test_docs", limit=1000, with_payload=False)[0]} == ids_before
+
+
+def test_a_damaged_chunk_cache_is_rebuilt(tmp_path, store):
+    doc = make_doc(tmp_path)
+    ingest_document(doc, HashingEmbedder(), store)
+    cache = tmp_path / "guide.pdf.chunks.json"
+    assert cache.exists()
+    cache.write_text("{broken", encoding="utf-8")
+    again = ingest_document(doc, HashingEmbedder(), store, resume=True)
+    assert again.chunks_indexed == 0 and again.chunks_skipped > 0

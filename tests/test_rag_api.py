@@ -47,6 +47,9 @@ def _tmp_storage(monkeypatch, tmp_path):
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+    # put the normal fakes back, so one failing test cannot break the tests after it
+    app.dependency_overrides[get_store] = lambda: _store
+    app.dependency_overrides[get_embedder_dependency] = lambda: HashingEmbedder()
 
 
 def upload_pdf():
@@ -140,13 +143,16 @@ def test_search_validates_input_and_maps_failures():
 
     class Failing(HashingEmbedder):
         def embed_query(self, text):
-            raise EmbeddingError("Gemini embedding failed: HTTP 429")
+            raise EmbeddingError("Ollama embeddings failed: HTTP 503")
 
     app.dependency_overrides[get_embedder_dependency] = lambda: Failing()
     assert client.post("/rag/search", json={"query": "valid question"}).status_code == 502
     app.dependency_overrides[get_embedder_dependency] = lambda: HashingEmbedder()
 
     class DownStore:
+        def assert_compatible(self, profile):
+            pass
+
         def search(self, *a, **k):
             raise VectorStoreError("down")
 
