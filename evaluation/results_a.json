@@ -1,0 +1,79 @@
+{
+  "summary": {
+    "questions_run": 3,
+    "passed": "3/3",
+    "errors": 0,
+    "retrieval_hit_answerable": "2/2",
+    "answered_correctly_answerable": "2/2",
+    "correctly_not_found": "1/1",
+    "quotes_verified_when_found": "2/2"
+  },
+  "results": [
+    {
+      "id": "Q01",
+      "type": "answerable",
+      "question": "Can you tell me the Linux supported file systems for Guest OS file restore?",
+      "expect_found": true,
+      "found": true,
+      "chunks_retrieved": 5,
+      "top_score": 0.8658,
+      "retrieval_hit": true,
+      "found_ok": true,
+      "keywords_ok": true,
+      "grounded_ok": true,
+      "passed": true,
+      "pages_seen": [
+        43,
+        48,
+        49,
+        53,
+        32
+      ],
+      "error": null
+    },
+    {
+      "id": "Q02",
+      "type": "answerable",
+      "question": "Can you give me the hardware requirements for a general purpose backup proxy?",
+      "expect_found": true,
+      "found": true,
+      "chunks_retrieved": 5,
+      "top_score": 0.8852,
+      "retrieval_hit": true,
+      "found_ok": true,
+      "keywords_ok": true,
+      "grounded_ok": true,
+      "passed": true,
+      "pages_seen": [
+        6527,
+        100,
+        100,
+        1213,
+        98
+      ],
+      "error": null
+    },
+    {
+      "id": "Q16",
+      "type": "unrelated",
+      "question": "What is the capital of France?",
+      "expect_found": false,
+      "found": false,
+      "chunks_retrieved": 5,
+      "top_score": 0.5462,
+      "retrieval_hit": null,
+      "found_ok": true,
+      "keywords_ok": null,
+      "grounded_ok": null,
+      "passed": true,
+      "pages_seen": [
+        129,
+        11145,
+        1442,
+        955,
+        952
+      ],
+      "error": null
+    }
+  ]
+}
