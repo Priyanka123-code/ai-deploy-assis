@@ -40,7 +40,17 @@ def retrieval_rows(cases: list[EvalCase], retriever, depth: int, use_platform: b
             "rank": rank,
             "top_score": chunks[0].score if chunks else None,
             "hit_score": chunks[rank - 1].score if rank else None,
-            "top_pages": [c.page_number for c in chunks[:5]],
+            "top_pages": [chunk.page_number for chunk in chunks[:5]],
+            "top_chunks": [
+                {
+                    "rank": index,
+                    "page_number": chunk.page_number,
+                    "section": chunk.section_heading,
+                    "score": chunk.score,
+                    "source_reference": chunk.source_reference,
+                }
+                for index, chunk in enumerate(chunks[:5], start=1)
+            ],
         })
     return rows
 

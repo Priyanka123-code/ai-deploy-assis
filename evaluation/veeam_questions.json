@@ -1,6 +1,6 @@
 [
   {"id": "Q01", "type": "answerable", "question": "Can you tell me the Linux supported file systems for Guest OS file restore?",
-   "expected_pages": [32, 33, 36], "must_contain": ["file system"]},
+   "expected_pages": [32, 33], "expected_sections": ["Guest OS File Restore"], "must_contain": ["file system"]},
   {"id": "Q02", "type": "answerable", "question": "Can you give me the hardware requirements for a general purpose backup proxy?",
    "expected_pages": [100], "must_contain": ["proxy"]},
   {"id": "Q03", "type": "answerable", "question": "Can you explain how VM backup works?",
@@ -20,13 +20,13 @@
   {"id": "Q11", "type": "answerable", "question": "Can you tell me how Microsoft server log backup works?",
    "expected_pages": [3033], "must_contain": ["log"], "platform": "Microsoft Hyper-V"},
   {"id": "Q12", "type": "answerable", "question": "Can you tell me how replication works?",
-   "expected_pages": [3047], "must_contain": ["replication"], "platform": "Microsoft Hyper-V"},
+   "expected_pages": [3247, 3248], "expected_sections": ["How Replication Works"], "must_contain": ["replication"], "platform": "Microsoft Hyper-V"},
   {"id": "Q13", "type": "answerable", "question": "Can you tell me how disk restore works?",
    "expected_pages": [3485], "must_contain": ["restore"], "platform": "Microsoft Azure"},
   {"id": "Q14", "type": "answerable", "question": "Can you explain how to restore the complete bucket or containers using the console?",
-   "expected_pages": [6824], "must_contain": ["restore"], "platform": "Unstructured Data"},
+   "expected_pages": [6824, 6825, 6826, 6827, 6828, 6829, 6830, 6831], "expected_sections": ["Restoring Entire Bucket or Container Using Console"], "must_contain": ["restore"], "platform": "Unstructured Data"},
   {"id": "Q15", "type": "answerable", "question": "Can you tell me how to install the Veeam plug-in for SAP on Oracle?",
-   "expected_pages": [7143], "must_contain": ["SAP"], "platform": "Databases and Enterprise Applications"},
+   "expected_pages": [7144, 7145], "expected_sections": ["Installing Veeam Plug-In for SAP on Oracle"], "must_contain": ["SAP"], "platform": "Databases and Enterprise Applications"},
   {"id": "Q16", "type": "unrelated", "question": "What is the capital of France?"},
   {"id": "Q17", "type": "unrelated", "question": "Give me a recipe for chocolate cake."}
 ]

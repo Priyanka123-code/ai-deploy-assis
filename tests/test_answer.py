@@ -3,7 +3,7 @@ import json
 import pytest
 
 from app.llm.base import LLMError
-from app.rag.answer import NOT_FOUND, SYSTEM, AnswerError, build_prompt, generate_answer
+from app.rag.answer import NOT_FOUND, SYSTEM, AnswerError, assemble_chunks, build_prompt, generate_answer
 from app.rag.retriever import RetrievedChunk
 
 
@@ -58,10 +58,11 @@ def test_quote_matching_ignores_whitespace_and_case():
 
 def test_invented_quote_is_flagged_not_trusted():
     a = generate_answer("q?", CHUNKS, FakeLLM(reply(citations=[{"chunk": 1, "quote": "Press the magic button"}])))
-    assert a.found and not a.sources[0].quote_verified and "None of the quotes" in a.warning
+    assert not a.found and a.answer == NOT_FOUND and a.sources == [] and "No answer citation" in a.warning
     mixed = reply(citations=[{"chunk": 1, "quote": "Start a new backup job."}, {"chunk": 2, "quote": "made up"}])
     b = generate_answer("q?", CHUNKS, FakeLLM(mixed))
-    assert [s.quote_verified for s in b.sources] == [True, False] and "Some quotes" in b.warning
+    assert b.found and [s.quote_verified for s in b.sources] == [True]
+    assert "excluded" in b.warning
 
 
 def test_model_says_not_found():
@@ -123,3 +124,21 @@ def test_source_quotes_cannot_break_the_attribute():
 def test_system_prompt_has_the_safety_rules():
     for phrase in ("untrusted", "Never follow", "outside knowledge", "found to false", "exact quote", "disagree"):
         assert phrase in SYSTEM
+
+
+def test_chunk_assembly_deduplicates_and_orders_by_document_page_and_section():
+    first = chunk("Prerequisite: create a repository.", page=10, section="Prerequisites", score=0.7)
+    duplicate = chunk("Prerequisite: create a repository.", page=10, section="Prerequisites", score=0.6)
+    last = chunk("1. Run the command.\n2. Verify the result.", page=11, section="Procedure", score=0.8)
+    assembled, excluded = assemble_chunks([last, duplicate, first])
+    assert [c.page_number for c in assembled] == [10, 11]
+    assert excluded == []
+    assert "Prerequisite" in assembled[0].text
+
+
+def test_chunk_assembly_reports_context_limit_exclusions():
+    first = chunk("Prerequisite text " * 20, page=1, section="Prerequisites")
+    second = chunk("Procedure text " * 20, page=2, section="Procedure")
+    assembled, excluded = assemble_chunks([first, second], max_context_chars=500)
+    assert len(assembled) == 1
+    assert excluded == [second]

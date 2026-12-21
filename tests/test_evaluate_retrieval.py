@@ -13,7 +13,7 @@ class StubRetriever:
     def __init__(self, by_question):
         self.by_question, self.calls = by_question, []
 
-    def retrieve(self, question, top_k=None, min_score=None):
+    def retrieve(self, question, top_k=None, min_score=None, **kwargs):
         self.calls.append((top_k, min_score))
         return self.by_question[question]
 
@@ -63,3 +63,18 @@ def test_errors_are_reported_per_question_and_excluded_from_the_summary():
 def test_report_shows_not_found_within_depth_and_the_summary_lines():
     report = format_rows(retrieval_rows(CASES, StubRetriever(BY_QUESTION), depth=20), 20)
     assert ">20" in report and "hit@5: 2/3" in report and "mrr:" in report
+
+
+def test_top_chunks_include_actual_diagnostic_metadata_and_missing_values():
+    missing = RetrievedChunk(
+        score=0.5, text="t", source_reference="", document_id=None, document_name=None,
+        page_number=None, section_heading=None, oem=None, product_name=None,
+        product_version=None, operating_system=None, document_version=None, chunk_id=None,
+    )
+    rows = retrieval_rows([CASES[0]], type("Retriever", (), {
+        "retrieve": lambda self, *args, **kwargs: [missing]
+    })(), depth=5)
+    assert rows[0]["top_chunks"] == [{
+        "rank": 1, "page_number": None, "section": None,
+        "score": 0.5, "source_reference": "",
+    }]

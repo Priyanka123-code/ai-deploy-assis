@@ -125,3 +125,20 @@ def test_the_real_question_file_is_valid():
     cases = load_cases(path)  # raises if an id repeats or an answerable question has no page
     assert cases and {c.type for c in cases} <= {"answerable", "not_in_document", "unrelated"}
     assert all(c.expected_pages for c in cases if c.type == "answerable")
+
+
+def test_verified_ground_truth_locations_for_four_questions():
+    path = Path(__file__).resolve().parent.parent / "evaluation" / "veeam_questions.json"
+    cases = {c.id: c for c in load_cases(path)}
+    assert cases["Q01"].expected_pages == [32, 33]
+    assert "36" not in cases["Q01"].expected_pages
+    assert cases["Q01"].expected_sections == ["Guest OS File Restore"]
+    assert cases["Q12"].expected_pages == [3247, 3248]
+    assert cases["Q12"].expected_sections == ["How Replication Works"]
+    assert cases["Q12"].platform == "Microsoft Hyper-V"
+    assert cases["Q14"].expected_pages == list(range(6824, 6832))
+    assert cases["Q14"].expected_sections == ["Restoring Entire Bucket or Container Using Console"]
+    assert cases["Q14"].platform == "Unstructured Data"
+    assert cases["Q15"].expected_pages == [7144, 7145]
+    assert cases["Q15"].expected_sections == ["Installing Veeam Plug-In for SAP on Oracle"]
+    assert cases["Q15"].platform == "Databases and Enterprise Applications"
