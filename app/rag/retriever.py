@@ -27,6 +27,9 @@ class QueryFilters(BaseModel):
     product_version: str | None = None
     operating_system: str | None = None
     document_version: str | None = None
+    platform: str | None = Field(
+        None, description="Platform inside a large guide, e.g. 'VMware vSphere'. Pages that apply to every platform are included."
+    )
 
     def as_dict(self) -> dict[str, str]:
         return {k: v.strip() for k, v in self.model_dump().items() if v and v.strip()}

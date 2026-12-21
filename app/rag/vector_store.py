@@ -6,6 +6,7 @@ from functools import lru_cache
 from qdrant_client import QdrantClient, models
 
 from app.core.config import get_settings
+from app.rag.chapters import SHARED_PLATFORM
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +19,7 @@ FILTER_FIELDS = (
     "product_version",
     "operating_system",
     "document_version",
+    "platform",
 )
 
 
@@ -44,6 +46,12 @@ class SearchHit:
 
 def _equals(field: str, value: str) -> models.FieldCondition:
     return models.FieldCondition(key=field, match=models.MatchValue(value=value))
+
+
+def _condition(field: str, value: str) -> models.FieldCondition:
+    if field == "platform":  # a platform search also covers the pages that apply to every platform
+        return models.FieldCondition(key=field, match=models.MatchAny(any=[value, SHARED_PLATFORM]))
+    return _equals(field, value)
 
 
 class VectorStore:
@@ -153,6 +161,31 @@ class VectorStore:
             self._run(self._client.delete, self.collection, points_selector=models.FilterSelector(filter=condition))
         return count
 
+    def ensure_tag_indexes(self) -> None:
+        """Indexes that make page-range and platform filters fast on a server (ignored in local mode)."""
+        for field, schema in (("page_number", models.PayloadSchemaType.INTEGER),
+                              ("platform", models.PayloadSchemaType.KEYWORD),
+                              ("chapter", models.PayloadSchemaType.KEYWORD)):
+            self._run(self._client.create_payload_index, self.collection, field_name=field, field_schema=schema)
+
+    def tag_pages(self, document_id: str, start_page: int, end_page: int, payload: dict) -> None:
+        """Add payload fields to every stored chunk of a document on pages start..end. Vectors are untouched."""
+        self._run(
+            self._client.set_payload,
+            self.collection,
+            payload=payload,
+            points=models.Filter(must=[
+                _equals("document_id", document_id),
+                models.FieldCondition(key="page_number", range=models.Range(gte=start_page, lte=end_page)),
+            ]),
+        )
+
+    def count_document_points(self, document_id: str, tagged_only: bool = False) -> int:
+        """Chunks stored for a document; with tagged_only, only those that carry a platform tag."""
+        must_not = [models.IsEmptyCondition(is_empty=models.PayloadField(key="platform"))] if tagged_only else None
+        flt = models.Filter(must=[_equals("document_id", document_id)], must_not=must_not)
+        return self._run(self._client.count, self.collection, count_filter=flt, exact=True).count
+
     def search(
         self,
         vector: list[float],
@@ -165,7 +198,7 @@ class VectorStore:
             if field not in FILTER_FIELDS:
                 raise ValueError(f"Cannot filter on '{field}'")
             if value:
-                conditions.append(_equals(field, value))
+                conditions.append(_condition(field, value))
         if not self._run(self._client.collection_exists, self.collection):
             return []
         response = self._run(

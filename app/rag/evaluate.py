@@ -36,6 +36,7 @@ class EvalCase(BaseModel):
     expected_pages: list[int] = Field(default_factory=list)  # answerable: PDF viewer page numbers where the answer lives
     expected_sections: list[str] = Field(default_factory=list)  # answerable: or section titles
     must_contain: list[str] = Field(default_factory=list)  # answerable: words the answer must include
+    platform: str | None = None  # search only this platform (plus shared pages), as an engineer who knows the target would
 
     @model_validator(mode="after")
     def answerable_needs_a_location(self):
@@ -64,6 +65,8 @@ class CaseResult:
     grounded_ok: bool | None = None  # found only
     passed: bool = False
     pages_seen: list[int | None] = field(default_factory=list)
+    answer: str | None = None  # the model's answer, kept so a person can read it (found answers only)
+    sources: list[str] = field(default_factory=list)  # source references the answer cited
     error: str | None = None
 
 
@@ -111,6 +114,8 @@ def score_case(case: EvalCase, chunks: list, answer: Answer) -> CaseResult:
     result.chunks_retrieved = len(chunks)
     result.top_score = chunks[0].score if chunks else None
     result.pages_seen = [c.page_number for c in chunks]
+    result.answer = answer.answer if answer.found else None
+    result.sources = [src.source_reference for src in answer.sources]
     result.found_ok = answer.found == case.expect_found
     checks = [result.found_ok]
 
@@ -133,7 +138,8 @@ def score_case(case: EvalCase, chunks: list, answer: Answer) -> CaseResult:
 
 def run_case(case: EvalCase, retriever, llm: LLMClient) -> CaseResult:
     try:
-        chunks = retriever.retrieve(case.question)
+        scope = {"filters": {"platform": case.platform}} if case.platform else {}
+        chunks = retriever.retrieve(case.question, **scope)
         answer = generate_answer(case.question, chunks, llm)
     except (EmbeddingError, VectorStoreError, LLMError, AnswerError, ValueError) as exc:
         return CaseResult(id=case.id, type=case.type, question=case.question,

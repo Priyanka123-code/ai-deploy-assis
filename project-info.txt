@@ -23,13 +23,13 @@ OS configuration
 Server configuration		
 
  	 	 	
-Technolo	 	 
+Technology	 	 
 Veeam	
 Ubuntu	
 VMware	 
 Nutanix		 	
 Linux	
-Windows	
+Windows	 
  	 	 	
 Final deliverable: AI Deployment Copilot.	 	 	 
  	 	 	

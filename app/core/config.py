@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     embedding_dimension: int = Field(768, validation_alias=AliasChoices("EMBEDDING_DIMENSIONS", "EMBEDDING_DIMENSION"))
     qdrant_url: str = "http://localhost:6333"
     qdrant_path: str = ""  # if set, use Qdrant's built-in local mode in this folder instead of a server
-    qdrant_collection: str = "technical_docs"
+    qdrant_collection: str = "technical_docs_nomic"
     retrieval_top_k: int = 5
     retrieval_min_score: float = 0.0  # nomic scores differ from Gemini: choose a threshold from real scores after indexing
 
