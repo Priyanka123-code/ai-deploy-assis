@@ -45,7 +45,6 @@ SYSTEM = (
     "- If the context answers only part of the question, answer that part and say in notes what is missing.\n"
     "- For procedures that span pages or chunks, preserve the documentation's sequence. Include "
     "prerequisites before dependent steps and retain warnings, limitations, verification steps, and exact commands.\n"
-    "- Separate documented facts from reasonable explanations. Do not present an explanation as a documented fact.\n"
     "- If the context is insufficient or conflicting, say that explicitly instead of filling gaps with assumptions.\n"
     "- Give procedures as numbered steps, in the order the document gives them.\n"
     "- Chunks can continue one another. If a procedure seems to stop before its commands or final steps, "
@@ -98,6 +97,12 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().casefold()
 
 
+def _squash(text: str) -> str:
+    """Compare quotes without any whitespace: a PDF line break can split a file name ("...411-" / "1.x86_64.rpm"),
+    and the model quotes it joined. The quote must still be one continuous stretch of the chunk's text."""
+    return re.sub(r"\s+", "", text).casefold()
+
+
 def _strip_fences(raw: str) -> str:
     raw = raw.strip()
     if raw.startswith("```"):
@@ -120,7 +125,6 @@ def build_prompt(question: str, chunks: list[RetrievedChunk]) -> str:
     parts.append("</context>")
     parts.append(f"<question>\n{_safe(question)}\n</question>")
     return "\n".join(parts)
-
 
 def assemble_chunks(chunks: list[RetrievedChunk], max_context_chars: int = MAX_CONTEXT_CHARS) -> tuple[list[RetrievedChunk], list[RetrievedChunk]]:
     """Deduplicate and put document/section procedure chunks into page order.
@@ -161,28 +165,25 @@ def assemble_chunks(chunks: list[RetrievedChunk], max_context_chars: int = MAX_C
                 pass
         return 2_147_483_647
 
-    ordered = sorted(
-        unique,
+    selected: list[RetrievedChunk] = []
+    excluded: list[RetrievedChunk] = []
+    chars = 0
+    for chunk in sorted(unique, key=lambda c: c.score, reverse=True):  # most relevant first: if the limit is hit, the least relevant are left out
+        cost = len(chunk.text) + len(chunk.source_reference) + 80
+        if chars + cost > max_context_chars:
+            excluded.append(chunk)
+        else:
+            selected.append(chunk)
+            chars += cost
+
+    selected.sort(
         key=lambda c: (
             document_order[c.document_id or c.document_name or ""],
             c.page_number if c.page_number is not None else 2_147_483_647,
             (c.section_heading or "").casefold(),
             chunk_index(c),
-        ),
+        )
     )
-
-    selected: list[RetrievedChunk] = []
-    excluded: list[RetrievedChunk] = []
-    chars = 0
-    for chunk in ordered:
-        cost = len(chunk.text) + len(chunk.source_reference) + 80
-        if selected and chars + cost > max_context_chars:
-            excluded.append(chunk)
-        elif not selected and cost > max_context_chars:
-            excluded.append(chunk)
-        else:
-            selected.append(chunk)
-            chars += cost
     return selected, excluded
 
 
@@ -239,7 +240,7 @@ def generate_answer(question: str, chunks: list[RetrievedChunk], llm: LLMClient)
         quote = citation.quote.strip()
         if len(quote) > MAX_QUOTE_CHARS:
             quote = quote[:MAX_QUOTE_CHARS]
-        verified = bool(quote) and _norm(quote) in _norm(chunk.text)
+        verified = bool(quote) and _squash(quote) in _squash(chunk.text)
         key = (citation.chunk, _norm(quote))
         if key in seen_citations:
             continue

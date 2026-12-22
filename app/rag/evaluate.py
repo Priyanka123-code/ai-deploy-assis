@@ -68,6 +68,8 @@ class CaseResult:
     pages_seen: list[int | None] = field(default_factory=list)
     answer: str | None = None  # the model's answer, kept so a person can read it (found answers only)
     sources: list[str] = field(default_factory=list)  # source references the answer cited
+    warning: str | None = None  # e.g. citations the model gave that could not be matched to the chunk text
+    notes: str | None = None  # what the model says is missing or uncertain
     error: str | None = None
 
 
@@ -168,6 +170,8 @@ def score_case(case: EvalCase, chunks: list, answer: Answer) -> CaseResult:
     result.pages_seen = [c.page_number for c in chunks]
     result.answer = answer.answer if answer.found else None
     result.sources = [src.source_reference for src in answer.sources]
+    result.warning = answer.warning
+    result.notes = answer.notes
     result.found_ok = answer.found == case.expect_found
     checks = [result.found_ok]
 
@@ -182,7 +186,7 @@ def score_case(case: EvalCase, chunks: list, answer: Answer) -> CaseResult:
         checks.append(not answer.sources)
 
     if answer.found:
-        result.grounded_ok = bool(answer.sources) and all(s.quote_verified for s in answer.sources)
+        result.grounded_ok = bool(answer.sources) and all(s.quote_verified for s in answer.sources) and not answer.warning        
         checks.append(result.grounded_ok)
     result.passed = all(checks)
     return result

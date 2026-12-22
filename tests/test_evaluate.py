@@ -142,3 +142,11 @@ def test_verified_ground_truth_locations_for_four_questions():
     assert cases["Q15"].expected_pages == [7144, 7145]
     assert cases["Q15"].expected_sections == ["Installing Veeam Plug-In for SAP on Oracle"]
     assert cases["Q15"].platform == "Databases and Enterprise Applications"
+
+
+def test_the_result_keeps_the_models_warning_and_notes():
+    from app.rag.answer import Answer
+    case = EvalCase(id="W", type="answerable", question="q?", expected_pages=[1])
+    answer = Answer(found=False, answer="x", warning="1 citation(s) could not be matched", notes="TAR.GZ steps are cut off")
+    result = score_case(case, [], answer)
+    assert result.warning == "1 citation(s) could not be matched" and result.notes == "TAR.GZ steps are cut off"
