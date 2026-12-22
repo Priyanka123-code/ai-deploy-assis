@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     qdrant_path: str = ""  # if set, use Qdrant's built-in local mode in this folder instead of a server
     qdrant_collection: str = "technical_docs_nomic"
     retrieval_top_k: int = 5
+    retrieval_neighbors: int = 1  # chunks added before/after each of the best hits so procedures are not cut off (0 = off)
     retrieval_min_score: float = 0.0  # nomic scores differ from Gemini: choose a threshold from real scores after indexing
 
 

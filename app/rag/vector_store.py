@@ -151,6 +151,14 @@ class VectorStore:
         records = self._run(self._client.retrieve, self.collection, ids=ids, with_payload=False, with_vectors=False)
         return {str(r.id) for r in records}
 
+
+    def fetch_payloads(self, ids: list[str]) -> dict[str, dict]:
+        """Payloads of the points with these ids (missing ids are left out), keyed by point id."""
+        if not ids or not self._run(self._client.collection_exists, self.collection):
+            return {}
+        records = self._run(self._client.retrieve, self.collection, ids=ids, with_payload=True, with_vectors=False)
+        return {str(r.id): r.payload or {} for r in records}
+
     def delete_document(self, document_id: str) -> int:
         """Remove every chunk of one document. Returns how many were removed."""
         if not self._run(self._client.collection_exists, self.collection):

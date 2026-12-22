@@ -3,15 +3,19 @@
 Retrieved text is untrusted data (it comes from uploaded documents). Callers must never
 treat it as instructions.
 """
+import uuid
 from dataclasses import asdict, dataclass
 
 from pydantic import BaseModel, Field
 
+from app.rag.chapters import SHARED_PLATFORM
 from app.rag.embeddings import Embedder
-from app.rag.vector_store import VectorStore
+from app.rag.metadata import chunk_point_id
+from app.rag.vector_store import SearchHit, VectorStore
 
 MAX_QUERY_CHARS = 1000
 MAX_TOP_K = 20
+NEIGHBOR_HITS = 3  # only the best few hits are widened with the chunks next to them
 
 
 class QueryFilters(BaseModel):
@@ -50,12 +54,13 @@ class RetrievedChunk:
     operating_system: str | None
     document_version: str | None
     chunk_id: str | None
+    is_neighbor: bool = False  # not a search hit: the chunk right before/after one, added so a procedure is not cut off
 
     def to_dict(self) -> dict:
         return asdict(self)
 
 
-def _to_chunk(hit) -> RetrievedChunk:
+def _to_chunk(hit, is_neighbor: bool = False) -> RetrievedChunk:
     p = hit.payload
     return RetrievedChunk(
         score=round(float(hit.score), 4),
@@ -71,11 +76,26 @@ def _to_chunk(hit) -> RetrievedChunk:
         operating_system=p.get("operating_system"),
         document_version=p.get("document_version"),
         chunk_id=p.get("chunk_id"),
+        is_neighbor=is_neighbor,
     )
 
 
+def _matches(payload: dict, filters: dict | None) -> bool:
+    """Does a neighbouring chunk satisfy the same filters as the search? (platform also accepts shared pages)"""
+    for field, value in (filters or {}).items():
+        have = payload.get(field)
+        if field == "platform":
+            if have not in (value, SHARED_PLATFORM):
+                return False
+        elif have != value:
+            return False
+    return True
+
+
 class Retriever:
-    def __init__(self, store: VectorStore, embedder: Embedder, top_k: int = 5, min_score: float = 0.0):
+    def __init__(self, store: VectorStore, embedder: Embedder, top_k: int = 5, min_score: float = 0.0,
+                 neighbors: int = 0):
+        self._neighbors = neighbors
         self._store = store
         self._embedder = embedder
         self._top_k = top_k
@@ -87,6 +107,7 @@ class Retriever:
         filters: QueryFilters | dict | None = None,
         top_k: int | None = None,
         min_score: float | None = None,
+        neighbors: int | None = None,
     ) -> list[RetrievedChunk]:
         """Best chunks first. An empty list means nothing relevant was found."""
         question = (question or "").strip()
@@ -111,4 +132,40 @@ class Retriever:
             filters=filters or None,
             min_score=threshold if threshold > 0 else None,
         )
-        return [_to_chunk(h) for h in hits]
+        width = self._neighbors if neighbors is None else neighbors
+        return self._widen(hits, width, filters) if width > 0 else [_to_chunk(h) for h in hits]
+
+    def _widen(self, hits: list[SearchHit], width: int, filters: dict | None) -> list[RetrievedChunk]:
+        """Put the chunks next to each of the best hits beside it, in document order.
+
+        A search hit often stops in the middle of a procedure; the next chunk holds the commands or last steps.
+        Neighbours keep the score of the hit they belong to and are marked is_neighbor.
+        """
+        wanted: dict[str, tuple[int, int]] = {}  # point id -> (hit position, offset)
+        for position, hit in enumerate(hits[:NEIGHBOR_HITS]):
+            index, document_id = hit.payload.get("chunk_index"), hit.payload.get("document_id")
+            try:
+                doc_uuid = uuid.UUID(str(document_id))
+            except ValueError:
+                continue
+            if not isinstance(index, int):
+                continue
+            for offset in range(-width, width + 1):
+                if offset and index + offset >= 0:
+                    wanted[chunk_point_id(doc_uuid, index + offset)] = (position, offset)
+        found = self._store.fetch_payloads(list(wanted))
+        seen = {h.payload.get("chunk_id") for h in hits}
+        around: dict[int, list[tuple[int, SearchHit]]] = {}
+        for point_id, payload in found.items():
+            position, offset = wanted[point_id]
+            if payload.get("chunk_id") in seen or not _matches(payload, filters):
+                continue
+            seen.add(payload.get("chunk_id"))
+            around.setdefault(position, []).append((offset, SearchHit(score=hits[position].score, payload=payload)))
+        result: list[RetrievedChunk] = []
+        for position, hit in enumerate(hits):
+            extra = sorted(around.get(position, []), key=lambda item: item[0])
+            result += [_to_chunk(h, True) for off, h in extra if off < 0]
+            result.append(_to_chunk(hit))
+            result += [_to_chunk(h, True) for off, h in extra if off > 0]
+        return result

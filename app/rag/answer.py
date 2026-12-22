@@ -48,6 +48,8 @@ SYSTEM = (
     "- Separate documented facts from reasonable explanations. Do not present an explanation as a documented fact.\n"
     "- If the context is insufficient or conflicting, say that explicitly instead of filling gaps with assumptions.\n"
     "- Give procedures as numbered steps, in the order the document gives them.\n"
+    "- Chunks can continue one another. If a procedure seems to stop before its commands or final steps, "
+    "say in notes which part is missing instead of filling it in.\n"
     "- Every answer needs citations: the chunk number and a short exact quote copied from that chunk.\n"
     "- If chunks disagree (for example different product versions), say so in notes; do not pick silently.\n"
     "- A citation is invalid unless the exact quote appears in the cited chunk and the chunk is in the context.\n"

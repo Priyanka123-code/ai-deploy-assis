@@ -16,7 +16,15 @@ import sys
 from pathlib import Path
 
 from app.rag.embeddings import EmbeddingError
-from app.rag.evaluate import EvalCase, hit_rank, load_cases, select_cases, split_ids
+from app.rag.evaluate import (
+    EvalCase,
+    hit_rank,
+    load_cases,
+    page_coverage,
+    section_coverage,
+    select_cases,
+    split_ids,
+)
 from app.rag.retriever import MAX_TOP_K
 from app.rag.vector_store import VectorStoreError
 
@@ -34,12 +42,49 @@ def retrieval_rows(cases: list[EvalCase], retriever, depth: int, use_platform: b
                          "platform": case.platform if scope else None, "error": f"{type(exc).__name__}: {exc}"})
             continue
         rank = hit_rank(case, chunks) if case.type == "answerable" else None
+        page_at_5, complete_at_5, retrieved_pages, missing_pages = page_coverage(
+            case.expected_pages, chunks, 5
+        )
+        section_at_5, retrieved_sections, missing_sections, represented_sections = section_coverage(
+            case.expected_sections, chunks, 5
+        )
+        hit_at_k = {
+            f"hit_at_{k}": bool(rank and rank <= k)
+            for k in CUTOFFS
+            if k <= depth
+        }
+        page_coverage_by_k = {}
+        complete_page_coverage_by_k = {}
+        section_coverage_by_k = {}
+        for k in CUTOFFS:
+            if k > depth:
+                continue
+            page_value, complete_value, _, _ = page_coverage(case.expected_pages, chunks, k)
+            section_value, _, _, _ = section_coverage(case.expected_sections, chunks, k)
+            page_coverage_by_k[f"page_coverage_at_{k}"] = round(page_value, 3)
+            complete_page_coverage_by_k[f"complete_page_coverage_at_{k}"] = int(complete_value)
+            section_coverage_by_k[f"section_coverage_at_{k}"] = round(section_value, 3)
         rows.append({
             "id": case.id, "type": case.type, "question": case.question,
             "platform": case.platform if scope else None,
             "rank": rank,
+            "mrr": round(1 / rank, 3) if rank else 0.0,
+            **hit_at_k,
             "top_score": chunks[0].score if chunks else None,
             "hit_score": chunks[rank - 1].score if rank else None,
+            "expected_pages": case.expected_pages,
+            "retrieved_expected_pages": retrieved_pages,
+            "missing_expected_pages": missing_pages,
+            "expected_sections": case.expected_sections,
+            "retrieved_expected_sections": retrieved_sections,
+            "missing_expected_sections": missing_sections,
+            "represented_sections": represented_sections,
+            "page_coverage_at_5": round(page_at_5, 3),
+            "complete_page_coverage_at_5": int(complete_at_5),
+            "section_coverage_at_5": round(section_at_5, 3),
+            **page_coverage_by_k,
+            **complete_page_coverage_by_k,
+            **section_coverage_by_k,
             "top_pages": [chunk.page_number for chunk in chunks[:5]],
             "top_chunks": [
                 {
@@ -63,6 +108,30 @@ def summarize_ranks(rows: list[dict]) -> dict:
     for k in CUTOFFS:
         summary[f"hit@{k}"] = f"{sum(1 for r in answerable if r['rank'] and r['rank'] <= k)}/{n}"
     summary["mrr"] = round(sum(1 / r["rank"] for r in answerable if r["rank"]) / n, 3) if n else None
+    for k in CUTOFFS:
+        page_key = f"page_coverage_at_{k}"
+        complete_key = f"complete_page_coverage_at_{k}"
+        section_key = f"section_coverage_at_{k}"
+        if n and all(page_key in r for r in answerable):
+            summary[f"page_coverage@{k}"] = round(
+                sum(r[page_key] for r in answerable) / n, 3
+            )
+            summary[f"complete_page_coverage@{k}"] = round(
+                sum(r[complete_key] for r in answerable) / n, 3
+            )
+            summary[f"section_coverage@{k}"] = round(
+                sum(r[section_key] for r in answerable) / n, 3
+            )
+    if n:
+        summary["page_coverage@5"] = round(
+            sum(r["page_coverage_at_5"] for r in answerable) / n, 3
+        )
+        summary["complete_page_coverage@5"] = round(
+            sum(r["complete_page_coverage_at_5"] for r in answerable) / n, 3
+        )
+        summary["section_coverage@5"] = round(
+            sum(r["section_coverage_at_5"] for r in answerable) / n, 3
+        )
     hits = [r["hit_score"] for r in answerable if r["rank"] and r["rank"] <= 5]
     others = [r["top_score"] for r in rows if r["type"] != "answerable" and r.get("top_score") is not None]
     summary["lowest_top5_hit_score"] = min(hits) if hits else None

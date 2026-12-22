@@ -17,6 +17,7 @@ import argparse
 import json
 import sys
 import time
+import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable, Literal
@@ -97,12 +98,63 @@ def split_ids(text: str | None) -> list[str] | None:
     return [part.strip() for part in text.split(",") if part.strip()] if text else None
 
 
+def normalize_section_name(value: str | None) -> str:
+    """Normalize section names for safe, consistent coverage comparison."""
+    if not isinstance(value, str):
+        return ""
+    normalized = re.sub(r"[\s\-_/]+", " ", value.strip().casefold())
+    normalized = re.sub(r"[^\w ]", "", normalized, flags=re.UNICODE)
+    return " ".join(normalized.split())
+
+
+def page_coverage(expected_pages: list[int], chunks: list, k: int) -> tuple[float, bool, list[int], list[int]]:
+    """Return coverage, complete coverage, retrieved expected pages and missing expected pages."""
+    valid_expected = sorted({page for page in expected_pages if isinstance(page, int)})
+    if not valid_expected:
+        return 0.0, False, [], []
+
+    retrieved_pages = {
+        chunk.page_number
+        for chunk in chunks[:k]
+        if isinstance(chunk.page_number, int)
+    }
+    retrieved_expected = [page for page in valid_expected if page in retrieved_pages]
+    missing_expected = [page for page in valid_expected if page not in retrieved_pages]
+    coverage = len(retrieved_expected) / len(valid_expected)
+    return coverage, not missing_expected, retrieved_expected, missing_expected
+
+
+def section_coverage(
+    expected_sections: list[str],
+    chunks: list,
+    k: int,
+) -> tuple[float, list[str], list[str], list[str]]:
+    """Return coverage plus normalized retrieved and missing expected sections."""
+    normalized_expected = sorted({
+        normalize_section_name(section)
+        for section in expected_sections
+        if normalize_section_name(section)
+    })
+    if not normalized_expected:
+        return 0.0, [], [], []
+
+    retrieved_sections = {
+        normalize_section_name(chunk.section_heading)
+        for chunk in chunks[:k]
+        if normalize_section_name(chunk.section_heading)
+    }
+    retrieved_expected = [section for section in normalized_expected if section in retrieved_sections]
+    missing_expected = [section for section in normalized_expected if section not in retrieved_sections]
+    coverage = len(retrieved_expected) / len(normalized_expected)
+    return coverage, retrieved_expected, missing_expected, sorted(retrieved_sections)
+
+
 def hit_rank(case: EvalCase, chunks: list) -> int | None:
     """1-based position of the first retrieved chunk that is on an expected page or in an expected section."""
-    wanted = {s.casefold() for s in case.expected_sections}
+    wanted = {normalize_section_name(s) for s in case.expected_sections if normalize_section_name(s)}
     pages = set(case.expected_pages)
     for position, c in enumerate(chunks, start=1):
-        if c.page_number in pages or (c.section_heading or "").casefold() in wanted:
+        if c.page_number in pages or normalize_section_name(c.section_heading) in wanted:
             return position
     return None
 
@@ -231,10 +283,11 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # bad question file, missing API key (HTTPException), unsupported embedder
         print(f"Cannot start: {getattr(exc, 'detail', exc)}")
         return 2
-    retriever = Retriever(get_store(), embedder, top_k=settings.retrieval_top_k, min_score=settings.retrieval_min_score)
+    retriever = Retriever(get_store(), embedder, top_k=settings.retrieval_top_k, min_score=settings.retrieval_min_score,
+                          neighbors=settings.retrieval_neighbors)
 
     print(f"model={llm.model_name} embedding={embedder.profile} top_k={settings.retrieval_top_k} "
-          f"min_score={settings.retrieval_min_score} questions={len(cases)}\n")
+          f"min_score={settings.retrieval_min_score} neighbors={settings.retrieval_neighbors} questions={len(cases)}\n")
     results = run_all(cases, retriever, llm, pause=args.pause)
     print(format_report(results))
     if args.out:

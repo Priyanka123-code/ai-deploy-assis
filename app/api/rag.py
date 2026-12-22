@@ -56,8 +56,8 @@ class QueryRequest(BaseModel):
 
 def _retriever(store: VectorStore, embedder: Embedder) -> Retriever:
     settings = get_settings()
-    return Retriever(store, embedder, top_k=settings.retrieval_top_k, min_score=settings.retrieval_min_score)
-
+    return Retriever(store, embedder, top_k=settings.retrieval_top_k, min_score=settings.retrieval_min_score,
+                     neighbors=settings.retrieval_neighbors)
 
 @router.get("/health")
 def rag_health(store: VectorStore = Depends(get_store)):
